@@ -1,0 +1,782 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Глубинный лагерь</title>
+<meta name="claude:search" content="Мобильная пиксельная игра про колонию: поселенцы ходят по траве, рубят деревья, копают руду в горах и строят верстак. Похожа на упрощённый симулятор колонии.">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--bg:#1d1a24;--fg:#f0e6d2;--b:#3a3348;--a:#e3a53b}
+body{margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+aside{position:fixed;top:env(safe-area-inset-top,0px);right:0;bottom:45px;display:flex;gap:4px;padding:4px;align-items:start;pointer-events:none}
+nav,#p{pointer-events:auto;display:flex;flex-direction:column;gap:4px}
+#p{width:min(220px,55vw);max-height:100%;overflow:auto}#p:empty{display:none}#p div,button{background:#3a3348ee;border-radius:6px;padding:8px}
+button{font:inherit;color:var(--fg);border:2px solid transparent;text-align:left}button.on{border-color:var(--a)}
+img{width:34px;height:34px;background:radial-gradient(#6a5f80,#27222f);border:1px solid #e3a53b;border-radius:8px;vertical-align:middle;margin-right:6px;image-rendering:pixelated}
+#m{position:fixed;bottom:env(safe-area-inset-bottom,0px);left:0;right:0;margin:0;padding:8px;background:#1d1a24cc;text-align:center}
+#h{position:fixed;top:env(safe-area-inset-top,0px);left:0;margin:4px;padding:6px 8px;background:#1d1a24cc;border-radius:8px;pointer-events:none;white-space:pre}
+#v{position:fixed;left:4px;bottom:50px;flex-direction:row}
+@media(min-width:700px){body{font-size:18px}}
+#v{left:8px;bottom:52px;gap:6px;padding:5px;background:#17131dcc;border:2px solid #6a5a3a;border-radius:16px;box-shadow:0 4px 0 #0006}
+#v button{min-width:44px;height:44px;padding:0 10px;text-align:center;font-size:18px;background:linear-gradient(#524867,#342d42);border:2px solid #17131d;border-radius:11px;box-shadow:inset 0 2px 0 #fff3,0 3px 0 #17131d}
+#v button.on{background:linear-gradient(#f2bd55,#b97d25);border-color:#17131d;color:#17131d}
+#v button:active{transform:translateY(3px);box-shadow:none}
+</style></head><body>
+<canvas id="c"></canvas><nav id="v"></nav><aside><div id="p"></div><nav id="t"></nav></aside><p id="m">Собери припасы и наруби дерева для верстака.</p>
+<script>
+let x,bgKey='',bgT=0;const bg=document.createElement('canvas'),W=144,S=40,c=document.getElementById('c'),$=i=>document.getElementById(i);x=c.getContext('2d');
+const ORE={iron:['Железо','#c98d6b'],copper:['Медь','#e0772f'],tin:['Олово','#c5d0d8'],diamond:['Алмазы','#7ef0f5'],coal:['Уголь','#17151c']};
+const NEED={tree:0,stone:1,coal:1,iron:2,copper:2,tin:2,diamond:3},PICK=['нет','деревянная','каменная','железная','стальная'],items={},bits=[];
+const NAMES={wood:'Дерево',stone:'Камень',iron:'Железо',copper:'Медь',tin:'Олово',diamond:'Алмазы',coal:'Уголь',bread:'Хлеб',bed:'Кровати',ingot:'Железный слиток',cingot:'Медный слиток',steel:'Сталь',part:'Детали',ammo:'Патроны',bandage:'Бинт',pickw:'Деревянная кирка',picks:'Каменная кирка',axe:'Деревянный топор',sword:'Деревянный меч',pistol:'Пистолет',shotgun:'Дробовик',rifle:'Автомат'};
+const EXTRA=[];for(const [k,n,col,need] of [['gold','Золото','#ffd23f',2],['silver','Серебро','#eef2f7',2],['lead','Свинец','#6c6f8a',2],['zinc','Цинк','#a9c4c0',2],['nickel','Никель','#b9c48a',2],['alu','Бокситы','#c4623f',2],['sulfur','Сера','#f2ee4a',1],['salt','Соль','#fbe9ee',1],['quartz','Кварц','#d9c8ff',1],['marble','Мрамор','#f4f1ea',1],['manganese','Марганец','#8a4a6a',2],['chrome','Хром','#4f8f7a',2],['cobalt','Кобальт','#2f5fd0',2],['lithium','Литий','#f29ac0',2],['titan','Титан','#7a8ca8',3],['wolfram','Вольфрам','#4a5550',3],['uranium','Уран','#6dff4a',3],['platinum','Платина','#d8f0ea',3],['ruby','Рубин','#e0243f',3],['emerald','Изумруд','#1fbf6a',3],['sapphire','Сапфир','#2a48e8',3]]){ORE[k]=[n,col];NAMES[k]=n;NEED[k]=need;EXTRA.push(k)}
+const W0='#8a5a30',W1='#c99358',ST='#b9b6c4',DK='#4a4d58';
+const bar=c=>[[c,2,4,7,3],['#fff6',3,4,5,1],['#0004',2,7,7,1]],lump=c=>[['#aaa3b6',2,4,6,4],[c,3,4,2,2],[c,6,5,2,2],['#fff8',3,4,1,1]],pk=c=>[[W0,4,3,2,6],[c,1,2,8,2],[c,0,3,2,2],[c,8,3,2,2]];
+const SPR={wood:[[W0,1,4,8,3],[W1,2,6,7,2],['#e0b980',1,4,2,3]],stone:lump('#777084'),bread:[['#c98a3c',1,4,8,4],['#e8b766',2,3,6,2]],bed:[['#b5563f',1,4,8,4],['#eee6d0',1,3,3,4]],
+ingot:bar(ST),cingot:bar('#e0772f'),steel:bar('#8fa6c0'),part:[[ST,3,2,4,6],[ST,2,3,6,4],[DK,4,4,2,2]],ammo:[['#d9a441',2,3,2,6],['#d9a441',6,3,2,6],['#e0772f',2,2,2,1],['#e0772f',6,2,2,1]],
+bandage:[['#eee',2,3,6,5],['#c33',4,4,2,3],['#c33',3,5,4,1]],pickw:pk(W1),picks:pk(ST),axe:[[W0,4,2,2,7],[W1,5,2,4,4]],sword:[[W1,4,0,2,6],[W0,2,6,6,1],[W0,4,7,2,3]],
+pistol:[[DK,2,3,7,2],[DK,2,5,3,1],[W0,2,6,2,3]],shotgun:[[DK,3,3,7,1],[DK,3,5,7,1],[W0,0,4,4,3],[W0,6,6,2,1]],rifle:[[DK,2,3,8,2],[DK,5,5,2,4],[W0,0,4,3,3],[DK,4,2,3,1]]};
+for(const k in ORE)SPR[k]=lump(ORE[k][1]);
+const gunS=(l,c)=>[[DK,10-l,3,l,2],[c,0,4,3,3],[DK,4,5,2,3]];
+Object.assign(SPR,{knife:[[ST,4,1,2,5],[W0,4,6,2,3]],smg:gunS(6,DK),sniper:[...gunS(10,W0),[ST,4,1,3,1]],mgun:[...gunS(9,'#3f4a38'),[DK,8,5,1,3]],rpg:[['#5f7a3a',0,3,8,2],['#c33',8,2,2,4],[W0,3,5,2,3]]});
+const WEAR={clothes:['Обычная одежда','#d9d2c0','#4a6590'],vatnik:['Ватник','#6b6450','#3a3a30','#4a3a2a'],overall:['Спецовка','#2f6fb0','#2f4a70','#e3b52b'],camo:['Камуфляж','#5f7a3a','#46582c','#46582c'],army:['Военная форма','#6a6a3c','#4c4c2a','#3f4a28','#2f3820'],armor:['Штурмовая броня','#3a3f4a','#24262e','#55606e','#1c1f26']};
+for(const k in WEAR){const [n,a,b]=WEAR[k];NAMES[k]=n;SPR[k]=[[a,2,2,6,5],[a,1,2,1,3],[a,8,2,1,3],[b,3,7,4,2]]}
+const PARTS={cloth:['Ткань','#d9d2c0'],powder:['Порох','#55525c'],wire:['Провод','#e0772f'],chip:['Микросхема','#2fbf6a'],plate:['Бронеплита','#7a8ca8'],engine:['Двигатель','#b5563f'],track:['Гусеницы','#4a4d58'],cannon:['Орудие','#5f7a3a']};
+for(const k in PARTS){NAMES[k]=PARTS[k][0];SPR[k]=bar(PARTS[k][1])}
+Object.assign(NAMES,{knife:'Нож',smg:'Пистолет-пулемёт',sniper:'Снайперская винтовка',mgun:'Пулемёт',rpg:'Гранатомёт'});
+{const K='#2b2d35',M='#6b7080',L='#c5cbd6',Wd='#9a6232',Y='#e3b04a',G='#56703a';
+Object.assign(SPR,{
+bread:[['#b9772f',0,4,10,4],['#d99a48',1,3,8,2],['#f3d089',2,3,1,2],['#f3d089',4.5,3,1,2],['#f3d089',7,3,1,2]],
+wood:[[Wd,0,2,8,3],['#e0b980',8,2,2,3],['#8a5a30',8.7,3,.6,1],[Wd,1,6,7,3],['#e0b980',8,6,2,3],['#8a5a30',8.7,7,.6,1]],
+pistol:[[K,1,2,8,2],[M,1,2,8,.5],[K,2,4,6,1],[Wd,2,5,3,4],[K,5,5,1,2]],
+shotgun:[[K,4,3,6,1],[M,4,4,5,1],[Wd,5,4.5,3,1.5],[K,2,3,3,2],[Wd,0,4,3,3]],
+rifle:[[K,3,3,5,2],[K,8,3.5,2,.7],[Wd,6,4,2,1.5],[Wd,0,3,3,2.5],[K,4,5,2,2],[K,5,6.5,2,2],[K,3,5,1,2]],
+smg:[[K,2,3,6,2],[M,8,3.5,2,1],[K,5,5,1.5,4],[K,2,5,2,3],[M,0,3,2,1],[M,0,3,.7,3]],
+sniper:[[K,3,4,5,1.5],[M,8,4.3,2,.6],[K,3,1.5,5,1.5],['#7ef0f5',7.5,1.7,.5,1],[K,4,3,.7,1],[G,0,3.5,4,2.5],[K,5,5.5,1,2]],
+mgun:[[K,2,3,5,3],[M,7,3.5,3,1],[K,8,5,.7,3],[K,9.3,5,.7,3],[Y,3,6,3,3],[G,0,3,2,3]],
+rpg:[[G,1,4,7,2],[Wd,3,4,2,2],['#46582c',7,3,2,4],['#c33',9,4,1,2],[K,0,3,1,4],[K,4,6,1,3]],
+knife:[[L,4,0,2,6],['#fff',4,1,.7,5],[K,3,6,4,1],[Wd,4,7,2,3]],
+sword:[[L,4,0,2,7],['#fff',4,0,.7,7],[Y,2,7,6,1],[Wd,4,8,2,2]],
+axe:[[Wd,5,1,1.5,9],[L,2,1,3,4],['#fff',1,.5,1,5],[M,6.5,2,1,2]],
+ammo:[[Y,1,3,2,6],['#b9632f',1.3,1,1.4,2],[Y,4,3,2,6],['#b9632f',4.3,1,1.4,2],[Y,7,3,2,6],['#b9632f',7.3,1,1.4,2]],
+bandage:[['#eee',1,2,8,7],['#c33',4,3,2,5],['#c33',2.5,4.5,5,2]],
+part:[[L,3,1,4,8],[L,1,3,8,4],[M,2,2,6,6],[K,4,4,2,2]],
+cloth:[['#d9d2c0',1,2,8,6],['#b8ac90',1,4,8,.5],['#b8ac90',1,6,8,.5],['#8a7a60',7,2,2,6]],
+powder:[[Wd,2,3,6,7],[M,2,4,6,.7],[M,2,8,6,.7],['#222',3,2,4,1.5],[Y,7,0,1,2]],
+wire:[['#e0772f',1,2,8,6],['#8a4418',2.5,2,.6,6],['#8a4418',4.5,2,.6,6],['#8a4418',6.5,2,.6,6],[Wd,0,1,1,8],[Wd,9,1,1,8]],
+chip:[['#1f7a4a',2,2,6,6],[K,3.5,3.5,3,3],[Y,3,0,1,2],[Y,6,0,1,2],[Y,3,8,1,2],[Y,6,8,1,2],[Y,0,3,2,1],[Y,0,6,2,1],[Y,8,3,2,1],[Y,8,6,2,1]],
+plate:[['#7a8ca8',1,1,8,8],['#aebbd0',1,1,8,1],[K,2,2,1,1],[K,7,2,1,1],[K,2,7,1,1],[K,7,7,1,1]],
+engine:[[M,1,4,8,5],[L,2,1,2,3],[L,4.5,1,2,3],['#c33',2,5,5,2],[K,8,5,2,3],[K,2,7.5,2,2]],
+track:[[K,0,3,10,5],[M,1,4,2,3],[M,4,4,2,3],[M,7,4,2,3],[L,0,2.5,1,.5],[L,3,2.5,1,.5],[L,6,2.5,1,.5],[L,9,2.5,1,.5]],
+cannon:[[G,0,3,4,5],[G,4,4,5,2],[K,9,3.5,1,3],['#8aa85a',0,3,4,1],[K,1,8,2,1.5]]});
+const body=(a,extra)=>[[a,3,2,4,8],[a,1,2,2,5],[a,7,2,2,5],...extra];
+Object.assign(SPR,{clothes:body('#d9d2c0',[['#8a7a60',4.5,2,1,1.5]]),vatnik:body('#6b6450',[[K,3,4,4,.4],[K,3,6,4,.4],[K,3,8,4,.4],[K,4.8,2,.4,8]]),
+overall:body('#2f6fb0',[[Y,3,6,4,1],['#1c4470',3.5,3,.8,3],['#1c4470',5.7,3,.8,3]]),camo:body('#5f7a3a',[['#3a2f1e',3,3,2,2],['#a8a468',5,5,2,2],['#3a2f1e',4,7,2,2],['#a8a468',1,3,2,1]]),
+army:body('#6a6a3c',[[K,3,7,4,1],[Y,4.6,7,.8,1],['#4c4c2a',3.3,3.5,1.4,1.4],['#4c4c2a',5.3,3.5,1.4,1.4],['#c33',1.5,3,1,1]]),
+armor:body('#3a3f4a',[['#6b7484',3.5,3,3,4],[K,3.5,5,3,.4],[M,1,2,2,1.5],[M,7,2,2,1.5]])});
+for(const k in ORE){const c=ORE[k][1];SPR[k]=[['#5d586c',0,5,10,4],['#777084',1,3,8,3],['#aaa3b6',2,3,3,1],[c,2,4,2,3],['#fff9',2.3,4.3,.6,1],[c,5,2,2,4],['#fff9',5.3,2.3,.6,1.5],[c,7,6,2,2],['#0004',3.2,5,.8,2],['#0004',6.2,3,.8,3]]}
+SPR.stone=[['#5d586c',0,5,10,4],['#777084',1,3,7,3],['#8b8599',2,2,4,2],['#aca6ba',2.5,2.3,2,.6],['#4a4558',4,5,.4,3],['#4a4558',4,6,2,.4]];
+for(const [k,c] of [['ingot','#b9c0cc'],['cingot','#e0772f'],['steel','#8fa6c0']])SPR[k]=[[c,0,6,10,3],[c,1,4,8,2],['#fff9',1.5,4,7,.6],['#0005',0,8.3,10,.7],['#0003',3,6,.3,2.3],['#0003',7,6,.3,2.3]];}
+Object.assign(NAMES,{berries:'Ягоды',fiber:'Волокно',stew:'Похлёбка',spear:'Копьё',bow:'Лук'});NEED.bush=0;
+Object.assign(SPR,{berries:[['#3f7a35',1,2,4,2],['#3f7a35',5,1,4,2],['#c22847',1,4,4,4],['#c22847',5,3,4,4],['#c22847',3,6,4,4],['#fff9',2,4.5,1,1],['#fff9',6,3.5,1,1]],
+fiber:[['#b7c96a',1,1,1,9],['#d3e08a',3,0,1,10],['#b7c96a',5,1,1,9],['#d3e08a',7,0,1,10],['#8a5a30',0,5,9,1.5]],
+stew:[['#4a4d58',0,4,10,3],['#4a4d58',1,7,8,2],['#b5652f',1,3,8,1.5],['#e3a53b',3,3,1,1],['#c33',6,3,1,1],['#fff8',3,0,.6,2],['#fff8',6,1,.6,1.5]],
+spear:[['#8a5a30',4.5,3,1,7],['#aaa3b6',4,1,2,2],['#eee',4.6,0,.8,1],['#c98a3c',4,3,2,.7]],
+bow:[['#8a5a30',5,0,1.5,2],['#8a5a30',6.5,2,1.5,6],['#8a5a30',5,8,1.5,2],['#eee',4,0,.4,10],['#c5cbd6',1,4.5,6,.6],['#aaa3b6',0,4,1.5,1.5]]});
+const NW={club:['Дубина',14,1,900,{wood:5},[['#8a5a30',4,4,2,6],['#a8743f',3,0,4,5]]],mace:['Булава',20,1,1100,{wood:2,ingot:2},[['#8a5a30',4,4,2,6],['#c5cbd6',2,0,6,4],['#eee',4,1,2,1]]],katana:['Катана',24,1,600,{steel:3,cloth:1},[['#eef',5,0,1,7],['#e3b04a',3,7,5,1],['#222',5,8,1,2]]],crossbow:['Арбалет',22,6,1600,{wood:4,ingot:2},[['#8a5a30',4,2,2,8],['#aaa',0,2,10,1.5],['#eee',1,4,8,.4]]],revolver:['Револьвер',26,4,1100,{part:3,steel:1},[['#c5cbd6',1,2,8,2],['#4a4d58',4,3,3,3],['#9a6232',6,5,2,4]]],carbine:['Карабин',34,7,1300,{part:5,steel:2,wood:3},[['#4a4d58',0,3,7,1.5],['#9a6232',4,4,6,2],['#4a4d58',5,6,1,2]]]};
+const NC={leather:['Кожаная куртка','#7a4a28','#3a2a1e',15,1,{cloth:3,fiber:4}],fur:['Шуба','#b9a58a','#5a4a3a',20,.9,{cloth:6,fiber:6}],chain:['Кольчуга','#9aa2ae','#5a606c',40,.85,{ingot:5,cloth:2}],knight:['Латы','#c5cbd6','#7b8494',65,.7,{steel:8,cloth:2}],scout:['Костюм разведчика','#3f6a4a','#2a4030',10,1.3,{cloth:5,fiber:3}],hazmat:['Химзащита','#e8d23a','#8a7a20',25,.95,{cloth:5,sulfur:2}]};
+Object.assign(NW,{pike:['Пика',26,2,1200,{wood:4,steel:1},[['#8a5a30',4.5,3,1,7],['#eef',4,0,2,3]]],greatsword:['Двуручный меч',40,1,1400,{steel:5,wood:1},[['#c5cbd6',4,0,2,7],['#e3b04a',2,7,6,1],['#8a5a30',4,8,2,2]]],longbow:['Длинный лук',18,7,1100,{wood:6,fiber:5},[['#6b4a2c',6,0,1.5,10],['#eee',3,0,.4,10],['#c5cbd6',0,4.5,6,.6]]],autopistol:['Автопистолет',16,4,400,{part:3,comp:1},[['#2b2d35',1,2,8,2.5],['#6b7080',3,4,2,4]]],minigun:['Миниган',14,6,150,{plasteel:4,advcomp:2,steel:6},[['#4a4d58',2,3,8,1],['#4a4d58',2,5,8,1],['#6b7080',0,2,4,6],['#e3b04a',1,8,3,2]]],plasma:['Плазменная винтовка',55,8,900,{plasteel:6,advcomp:3},[['#d8f0ea',0,3,9,3],['#7ef0f5',2,4,6,1],['#2b2d35',3,6,2,3]]]});
+Object.assign(NC,{duster:['Плащ странника','#8a6a42','#4a3a28',18,1.1,{cloth:7,fiber:4}],flak:['Бронежилет','#5a6248','#3a4030',48,.95,{cloth:4,plate:2,comp:1}],marine:['Космодесантная броня','#4f7a5a','#2a4a3a',85,.85,{plasteel:12,advcomp:4}]});
+const NP={comp:['Компонент','#e3a53b'],advcomp:['Улучшенный компонент','#7ef0f5'],plasteel:['Пласталь','#9fd0d8'],fuel:['Химтопливо','#e0572f'],medkit:['Аптечка','#e8e8e8']};
+for(const k in NP){NAMES[k]=NP[k][0];SPR[k]=[[NP[k][1],1,2,8,7],['#0004',1,7,8,2],['#2b2d35',3,4,4,2],['#fff8',2,3,5,.6]]}
+const hd=(c,h)=>[['#8a5a30',4.5,2,1,8],[c,1,1,8,2],...h];
+const TOOLS={picki:['Железная кирка','tool',3,{wood:2,ingot:3},hd('#c5cbd6',[['#c5cbd6',0,2,2,2],['#c5cbd6',8,2,2,2]])],picksteel:['Стальная кирка','tool',4,{wood:2,steel:3},hd('#8fd0f0',[['#8fd0f0',0,2,2,2],['#8fd0f0',8,2,2,2]])],axei:['Железный топор','axe',2,{wood:2,ingot:2},hd('#c5cbd6',[['#c5cbd6',1,3,3,2]])],axest:['Стальной топор','axe',3,{wood:2,steel:2},hd('#8fd0f0',[['#8fd0f0',1,3,3,3]])],hammer:['Молот строителя','ham',1,{wood:3,ingot:2},hd('#6b7080',[['#6b7080',1,3,8,2]])]};
+for(const k in TOOLS){NAMES[k]=TOOLS[k][0];SPR[k]=TOOLS[k][4]}
+Object.assign(NW,{sabre:['Сабля',28,1,700,{steel:4},[['#eef',5,0,1,4],['#eef',4,3,1,4],['#e3b04a',2,7,5,1],['#8a5a30',4,8,1,2]]],halberd:['Алебарда',36,2,1500,{wood:4,steel:3},[['#8a5a30',4.5,2,1,8],['#c5cbd6',2,1,3,4],['#eef',4.5,0,1,2]]],musket:['Мушкет',48,6,2600,{wood:5,ingot:3},[['#6b4a2c',0,4,5,2],['#4a4d58',3,3,7,1.5]]],uzi:['Автомат-узи',12,4,250,{part:4,comp:1},[['#2b2d35',2,3,7,3],['#2b2d35',4,6,2,3]]],flamer:['Огнемёт',22,3,350,{steel:5,comp:2,fuel:6},[['#c33',0,4,4,4],['#4a4d58',4,4,5,2],['#f6a23c',9,3,1,4]]]});
+{const H='#8a5a30',D='#2b2d35',St='#c5cbd6',My='#8fe8e0',Ad='#e0506a',Pl='#b9c4ff';
+const blade=c=>[[c,4,0,2,7],['#fff',4,0,.6,6],['#e3b04a',2,7,6,1],[H,4,8,2,2]],ax=c=>[[H,4,1,1.5,9],[c,5,1,4,4],[c,2,2,2,2],['#fff8',8,1,1,4]],gun=c=>[[D,1,3,9,2],[c,3,3,4,1],[c,4,5,2,3],[D,0,4,2,3]];
+Object.assign(NW,{
+myth_sword:['Мифриловый меч',48,1,650,{mythril:3,wood:1},blade(My)],
+adam_sword:['Адамантиновый меч',62,1,850,{adamant:3,wood:1},blade(Ad)],
+adam_axe:['Адамантиновый топор',70,1,1300,{adamant:4,wood:2},ax(Ad)],
+monoblade:['Моносабля',55,1,550,{plasteel:4,chip:1},[[Pl,5,0,1,8],['#fff',5,0,.4,7],[D,3,8,5,1],[D,5,9,1,1]]],
+plasmablade:['Плазменный клинок',75,1,900,{plasteel:4,chip:2,uranium:2},[['#ff8a3a',4,0,2,7],['#ffe08a',4.6,0,.8,7],[D,3,7,4,3]]],
+charge:['Зарядная винтовка',42,7,800,{plasteel:4,chip:2,comp:2},gun('#4aa3ff')],
+laser:['Лазерная винтовка',52,10,1200,{plasteel:5,chip:3,ruby:1},gun('#ff4a4a')]});
+Object.assign(NC,{
+myth_armor:['Мифриловая броня','#8fe8e0','#4a9a94',70,1.1,{mythril:6,cloth:3}],
+adam_armor:['Адамантиновая броня','#e0506a','#7a2436',82,.8,{adamant:8,cloth:4}],
+power:['Силовой доспех','#7b8494','#3a4050',85,.9,{plasteel:10,chip:4,uranium:2}],
+shieldcoat:['Плащ-щит','#5a6ad0','#2a3470',55,1.15,{cloth:8,chip:3,sapphire:1}]});
+for(const [k,n,c] of [['mythril','Мифрил','#8fe8e0'],['adamant','Адамантин','#e0506a']]){PARTS[k]=[n,c];NAMES[k]=n;SPR[k]=bar(c)}
+Object.assign(NAMES,{pemmican:'Пеммикан',pie:'Ягодный пирог',feast:'Пир'});
+SPR.pemmican=[['#6b3a22',1,3,8,5],['#9a5a34',2,4,6,2],['#c4483c',3,4,1,1],['#c4483c',6,6,1,1]];
+SPR.pie=[['#b06f2c',1,5,8,4],['#f0c06a',1,4,8,2],['#a0285a',2,3,6,2],['#f0c06a',4,3,1,2]];
+SPR.feast=[['#c5cbd6',0,7,10,2],['#9a5a34',2,3,5,4],['#eee',7,2,2,2],['#c4483c',1,5,2,2],['#5f9146',7,5,2,2]]}
+for(const k in NW){NAMES[k]=NW[k][0];SPR[k]=NW[k][5]}
+for(const k in NC){const [n,a,b]=NC[k];WEAR[k]=[n,a,b];NAMES[k]=n;SPR[k]=[[a,3,1,4,7],[a,1,1,2,4],[a,7,1,2,4],[b,3,7,4,2.5],[b,3,5.5,4,.6],['#fff6',3.5,2,1,3]]}
+const EX={water:['Вода','#4aa3ff'],bucket:['Ведро (+5 воды)','#8a5a30'],flask:['Бурдюк (+3 воды)','#7a4a28'],sickle:['Серп (+2 ягоды)','#c5cbd6'],saw:['Пила (+2 дерева)','#aaa3b6'],chisel:['Зубило (+1 камень)','#6b7080'],shears:['Ножницы (+2 волокна)','#eef'],pitchfork:['Вилы (+урожай)','#b9a06a'],lantern:['Фонарь (свет ночью)','#ffd25a']};
+for(const k in EX){const c=EX[k][1];NAMES[k]=EX[k][0];SPR[k]=k=='water'?[[c,4,1,2,3],[c,3,4,4,2],[c,2,5,6,4],['#fff8',3,6,1,2]]:k=='bucket'||k=='flask'?[[c,2,3,6,6],['#4a4d58',2,4,6,1],['#4a4d58',2,7,6,1],['#c5cbd6',3,1,4,1],['#4aa3ff',3,3,4,1]]:k=='lantern'?[['#4a4d58',3,1,4,1],['#4a4d58',2,2,6,7],[c,3,3,4,5],['#fff',4,4,1,2]]:[['#8a5a30',4,5,1.5,5],[c,2,1,6,2],[c,2,3,1.5,3],[c,6.5,3,1.5,2]]}
+const URL_={};for(const k in SPR){const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d');g.fillStyle='#17131d';for(const [,u,v,w,h] of SPR[k])g.fillRect(u*4+2,v*4+2,w*4+4,h*4+4);for(const [col,u,v,w,h] of SPR[k]){g.fillStyle=col;g.fillRect(u*4+4,v*4+4,w*4,h*4);g.fillStyle='#ffffff40';g.fillRect(u*4+4,v*4+4,w*4,2);g.fillStyle='#00000040';g.fillRect(u*4+4,v*4+2+h*4,w*4,2)}URL_[k]=e.toDataURL()}
+const BUILD={bench:['Верстак',{wood:3}],furnace:['Плавильная печь',{stone:8}],lathe:['Токарный станок',{wood:5,ingot:3}],gun:['Оружейный верстак',{wood:5,steel:2,part:2}],bed:['Кровать',{bed:1}],chest:['Сундук',{wood:3,stone:1}]};
+const MAT={wood:['дерево','wood','#a8743f','#7a5028'],stone:['камень','stone','#aaa3b6','#6d687c'],marble:['мрамор','marble','#f4f1ea','#c9c3b8'],iron:['железо','ingot','#c5cbd6','#7b8494']};
+for(const [p,n] of [['w','Стена'],['d','Дверь'],['b','Бойница'],['f','Пол']])for(const m in MAT)BUILD[p+'_'+m]=[n+', '+MAT[m][0],{[MAT[m][1]]:p=='f'?1:2}];
+const R=(at,out,cost,eq,val,n=1)=>({at,out,cost,eq,val,n});
+const RECIPES=[R('bench','pickw',{wood:3},'tool',1),R('bench','picks',{wood:2,stone:3},'tool',2),R('bench','axe',{wood:3},'axe',1),R('bench','sword',{wood:4},'weapon','sword'),
+R('furnace','ingot',{iron:1,coal:1}),R('furnace','cingot',{copper:1,coal:1}),R('furnace','steel',{ingot:2,coal:1}),
+R('lathe','part',{ingot:1},0,0,2),R('lathe','ammo',{cingot:1,coal:1},0,0,10),R('sew','bandage',{cloth:1},0,0,2),
+R('gun','pistol',{part:2,ingot:2},'weapon','pistol'),R('gun','shotgun',{part:4,steel:2,wood:2},'weapon','shotgun'),R('gun','rifle',{part:5,steel:3,wood:2},'weapon','rifle')];
+const MACH={sew:['Швейный стол',{wood:4},'#a8743f','#d9d2c0'],chem:['Химический стол',{stone:5,wood:3},'#557a6a','#6dff4a'],mech:['Сборочный стол',{wood:4,ingot:3},'#4a5d78','#e3a53b'],press:['Пресс',{stone:6,ingot:4},'#6e6878','#c5cbd6'],fsteel:['Металлургический завод',{stone:15,ingot:6},'#8a5348','#f6a23c'],fmil:['Военный завод',{stone:12,steel:5,part:4},'#4f5a38','#c33'],ftank:['Танковый завод',{stone:20,steel:10,part:8},'#3f4650','#7ef0f5'],drill:['Бур (сам добывает)',{wood:6,ingot:4,part:2},'#c9a13c','#b9b6c4'],shaft:['Шахта (нужен бур)',{wood:12,stone:10,steel:2},'#6b4a2c','#17131d']};
+for(const k in MACH)BUILD[k]=MACH[k].slice(0,2);
+const TANK={tank_l:['Лёгкий танк',{plate:4,engine:1,track:2,cannon:1},'#6f8a45'],tank_m:['Средний танк',{plate:8,engine:2,track:2,cannon:1,chip:1},'#5a6a3a'],tank_h:['Тяжёлый танк',{plate:14,engine:3,track:4,cannon:2,chip:3},'#55606e']};
+for(const k in TANK)BUILD[k]=TANK[k].slice(0,2);
+RECIPES.push(R('bench','knife',{wood:1,ingot:1},'weapon','knife'),R('sew','cloth',{fiber:3},0,0,2),
+...Object.entries({clothes:{cloth:2},vatnik:{cloth:4},overall:{cloth:4,ingot:1},camo:{cloth:6},army:{cloth:8,part:2},armor:{cloth:4,plate:3,chip:1}}).map(([k,c])=>R('sew',k,c,'wear',k)),
+R('chem','powder',{sulfur:1,coal:1},0,0,3),R('chem','ammo',{powder:1,cingot:1},0,0,20),
+R('mech','wire',{cingot:1},0,0,3),R('mech','chip',{wire:3,quartz:1}),R('mech','engine',{part:4,steel:2,wire:2}),
+R('press','plate',{steel:2}),R('press','track',{steel:2,part:2}),R('fsteel','ingot',{iron:4,coal:2},0,0,5),R('fsteel','steel',{iron:6,coal:4},0,0,5),
+R('fmil','cannon',{steel:4,part:3}),R('fmil','ammo',{powder:2,ingot:1},0,0,50),
+...Object.entries({smg:{part:4,steel:2},sniper:{part:6,steel:3,quartz:1},mgun:{part:8,steel:6},rpg:{steel:5,powder:4,chip:1}}).map(([k,c])=>R('fmil',k,c,'weapon',k)));
+BUILD.fire=['Костёр',{wood:4,stone:2}];
+RECIPES.push(R('fire','stew',{berries:3,wood:1},0,0,2),R('bench','spear',{wood:2,stone:1},'weapon','spear'),R('bench','bow',{wood:3,fiber:3},'weapon','bow'));
+for(const k in NW)RECIPES.push(R(k=='club'?'bench':k=='revolver'||k=='carbine'?'gun':'lathe',k,NW[k][4],'weapon',k));
+for(const k in NC)RECIPES.push(R('sew',k,NC[k][5],'wear',k));
+RECIPES.push(R('furnace','mythril',{silver:2,platinum:1}),R('furnace','adamant',{titan:2,wolfram:2}),
+R('fire','pemmican',{berries:4},0,0,3),R('fire','pie',{berries:3,bread:1},0,0,2),R('fire','feast',{stew:2,bread:2,berries:4},0,0,3));
+Object.assign(BUILD,{farm:['Грядка (еда каждый день)',{wood:3}],turret:['Турель',{steel:5,comp:2}],medpost:['Медпункт (лечит рядом)',{wood:5,cloth:3}],sandbag:['Мешки с песком',{fiber:2}]});
+RECIPES.push(R('lathe','comp',{steel:1,cingot:1}),R('mech','advcomp',{comp:2,chip:1,gold:1}),R('fsteel','plasteel',{steel:3,titan:1},0,0,2),R('chem','fuel',{wood:4},0,0,2),R('chem','medkit',{bandage:2,fiber:2}));
+for(const k in TOOLS){const [,eq,val,c]=TOOLS[k];RECIPES.push(R('bench',k,c,eq,val))}
+Object.assign(BUILD,{barrel:['Бочка (+20 воды)',{wood:6,ingot:1}],well:['Колодец (даёт воду)',{stone:10,wood:4}],torch:['Факел',{wood:1,fiber:1}],spikes:['Ловушка: колья',{wood:4}],beartrap:['Ловушка: капкан',{ingot:3}]});
+RECIPES.push(R('bench','bucket',{wood:4,ingot:1}),R('sew','flask',{cloth:2}),R('bench','sickle',{wood:1,ingot:2}),R('bench','saw',{wood:2,ingot:3}),R('bench','chisel',{wood:1,stone:2}),R('lathe','shears',{ingot:2}),R('bench','pitchfork',{wood:4}),R('lathe','lantern',{ingot:2,coal:1}));
+const D=W+12,link={};let lv=0,dig=0;
+const inv={},map=[],tasks=[];for(const k in NAMES)inv[k]=0;
+for(let i=0;i<W*W;i++)map.push({t:Math.random()<.1?'tree':'grass'});
+const C=W/2,at=(u,v)=>v*W+u;
+for(let i=W*W;i<W*(D+W);i++){const q=Math.random(),ores=['copper','tin','diamond',...EXTRA];map.push({t:i<W*D?'void':q<.35?ores[Math.random()*ores.length|0]:'stone'})}
+for(let n=0;n<90;n++){let a=Math.random()*6.28,d=10+Math.random()*(W/2-14),mx=C+Math.cos(a)*d,my=C+Math.sin(a)*d,r=3+Math.random()*3;
+for(let i=0;i<W*W;i++)if(Math.hypot(i%W-mx,(i/W|0)-my)<r+Math.random()){let q=Math.random();map[i]={t:q<.12?'iron':q<.28?'coal':'stone'}}}
+for(let v=-3;v<4;v++)for(let u=-3;u<4;u++)map[at(C+u,C+v)]={t:'grass'};
+map[at(C+3,C-2)]={t:'tree'};map[at(C-3,C+1)]={t:'tree'};
+const men=[-1,1].map(d=>({i:at(C+d,C),path:[],job:null,hit:0,f:null,k:1,tool:0}));
+for(const [u,v,t,n] of [[-1,-2,'bed',1],[1,-2,'bed',1],[0,1,'bread',3],[0,2,'bread',3]])items[at(C+u,C+v)]={t,n,born:0};
+const pickOf=a=>a.splice(Math.random()*a.length|0,1)[0],rnd=()=>1+(Math.random()*10|0);
+const NM=['Борис','Глеб','Рита','Ася','Тимур','Вера'],SH=['#4e8fbf','#b5563f','#5f9a55','#a873b8','#c9a13c','#3fa6a0'],HR=['#5a3a22','#2a2228','#d8b060','#a03a20','#cfcfd6'],TR=['Гений','Великан','Силач','Шустрый','Трудяга'],SKIN=['#f2c9a0','#e8b890','#c68a62','#8d5a3c'];
+const RAR={'':['Обычный','#8d889a'],'Трудяга':['Редкий','#4aa3ff'],'Шустрый':['Редкий','#4aa3ff'],'Силач':['Эпический','#b45cff'],'Великан':['Эпический','#b45cff'],'Гений':['Легендарный','#ffc53d'],'Шахтёр':['Редкий','#4aa3ff'],'Строитель':['Редкий','#4aa3ff'],'Малоежка':['Редкий','#4aa3ff'],'Крепкий':['Эпический','#b45cff'],'Снайпер':['Эпический','#b45cff'],'Берсерк':['Эпический','#b45cff'],'Бегун':['Эпический','#b45cff'],'Регенерация':['Легендарный','#ffc53d'],'Бессмертный':['Легендарный','#ffc53d']};
+const roll=()=>{if(Math.random()>=.35)return '';const r=Math.random()*100,t=r<60?'Редкий':r<90?'Эпический':'Легендарный',l=Object.keys(RAR).filter(k=>RAR[k][0]==t);return l[Math.random()*l.length|0]};
+const WHO=men.map((m,n)=>{const name=pickOf(n?['Рита','Ася','Вера']:['Борис','Глеб','Тимур']);m.girl=!!n;Object.assign(m,{shirt:pickOf(SH),hair:pickOf(HR),skin:SKIN[Math.random()*4|0],long:!!n,trait:roll(),beauty:rnd(),fert:rnd(),str:rnd(),iq:rnd()});
+m.beard=!m.long&&Math.random()<.5;if(m.trait=='Гений')m.iq=10;if(m.trait=='Великан'||m.trait=='Силач')m.str=10;return name});let sel=null,group='';
+let VW=440,VH=440,cam={x:(C+.5)*S-220,y:(C+.5)*S-220},mode='mine',tab='';
+const walk=i=>/^(grass|floor|shaft|exit|spikes|beartrap|[df]_.*)$/.test(map[i].t)&&!map[i].lock;
+const msg=t=>$('m').textContent=t;
+const nb=i=>[i%W?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W].concat(i in link?[link[i]]:[]).filter(j=>j>=0&&j<map.length);
+function route(from,to,exact){const prev=new Map([[from,null]]),q=[from];
+for(let h=0;h<q.length;h++){let i=q[h];if(exact?i==to:nb(to).includes(i)){const p=[];while(i!=from){p.unshift(i);i=prev.get(i)}return p}
+for(const j of nb(i))if(walk(j)&&!prev.has(j)){prev.set(j,i);q.push(j)}}return null}
+const can=(m,j)=>(!j.who||[].concat(j.who).includes(m));
+const TIME={bench:1800,bed:1200,craft:2200,pick:200,mine:1600};
+function step(dt){dig+=dt;if(dig>8000){dig=0;for(const q of map)if(q.t=='drill'&&used()<cap())inv[['stone','coal','iron'][Math.random()*3|0]]++}for(const m of men){
+if(m.k<1){m.k=Math.min(1,m.k+dt/((m.trait=='Бегун'?90:m.trait=='Шустрый'?120:180)*(m.hungry?1.6:1)/(NC[m.wear]?NC[m.wear][4]:1)));if(m.k<1)continue}
+if(!m.job&&!(m.adult>clock)&&!m.ko&&!m.foe&&!m.hold&&!m.in){const n=tasks.findIndex(j=>can(m,j));if(n>=0){const j=tasks.splice(n,1)[0],p=route(m.i,j.i,j.type=='pick');if(p){m.job=j;m.path=p;m.hit=0}else{cancel(j);msg('Туда не пройти. Сначала прокопай путь.')}}}
+if(m.path.length){const n=m.path[0];if(walk(n)){m.f=m.i;m.i=n;m.k=0;m.path.shift()}else{m.path=[];if(m.job){tasks.push(m.job);m.job=null}}}
+else if(m.job){const j=m.job,old=m.hit;m.hit+=dt*(m.trait=='Трудяга'?1.4:m.trait==(j.type=='mine'?'Шахтёр':'Строитель')?2:1)*(.7+(j.type=='mine'?m.str:m.iq)*.06)*(j.type=='mine'?1+Math.max(0,m.tool-1)*.2:m.ham?1.6:1);const cell=map[j.i];
+if(j.type=='mine'&&(old+200)%800>(m.hit+200)%800){const col=cell.t=='tree'?'#b98a55':ORE[cell.t]?ORE[cell.t][1]:'#aaa3b6';for(let n=0;n<6;n++)bits.push({x:(j.i%W+.5)*S,y:((j.i/W|0)+.5)*S,vx:Math.random()*.16-.08,vy:-Math.random()*.18,life:450,col})}
+if(m.hit>=need(m,j)){m.job=null;
+if(j.type in BUILD){map[j.i]={t:j.type};if(VEH[j.type]){map[j.i]={t:'grass'};addRide(j.type,j.i)}if(j.type=='shaft'){const e=j.i+D*W;link[j.i]=e;link[e]=j.i;for(const q of [e,e-1,e+1,e-W,e+W])if(q%W>=0&&map[q])map[q]={t:'floor'};map[e]={t:'exit'};speeds()}msg(BUILD[j.type][0]+': готово!')}
+else if(j.type=='craft'){const r=j.r;if(r.eq)m[r.eq]=r.val;else{const n=Math.max(0,Math.min(r.n,cap()-used()));inv[r.out]+=n;if(n<r.n){const f=[m.i,...nb(m.i)].find(k=>walk(k)&&!items[k]);if(f!==undefined)items[f]={t:r.out,n:r.n-n,born:performance.now()}}}msg('Готово: '+NAMES[r.out])}
+else if(j.type=='pick'){const it=items[j.i];if(it){const n=Math.max(0,Math.min(it.n,cap()-used()));inv[it.t]+=n;it.n-=n;if(!it.n)delete items[j.i];else msg('Склад полон! Построй сундук.')}}
+else if(cell.t in NEED){const t=cell.t;items[j.i]={t:t=='tree'?'wood':t=='bush'?'berries':t,n:(t=='tree'||t=='bush'?3:1)+(t=='tree'&&inv.saw?2:t=='bush'&&inv.sickle?2:t=='stone'&&inv.chisel?1:0),born:performance.now()};if(t=='bush')inv.fiber+=Math.max(0,Math.min(inv.shears?4:2,cap()-used()));map[j.i]={t:t=='tree'||t=='bush'?'grass':'floor'}}
+panel()}}}
+for(let n=bits.length-1;n>=0;n--){const b=bits[n];b.life-=dt;b.vy+=dt*.0006;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.life<0)bits.splice(n,1)}}
+function cancel(j){for(const k in j.cost)inv[k]+=j.cost[k];if(j.type!='craft')map[j.i].plan=0;panel()}
+let speed=1,clock=0;
+function draw(){const u0=cam.x/S|0,v0=cam.y/S|0,key=u0+','+v0+','+VW+','+VH,T=performance.now();
+if(key!=bgKey||T-bgT>200){bgKey=key;bgT=T;if(bg.width!=VW+80||bg.height!=VH+80){bg.width=VW+80;bg.height=VH+80}const main=x,old=cam;x=bg.getContext('2d');cam={x:u0*S,y:v0*S};x.clearRect(0,0,bg.width,bg.height);
+for(let v=v0;v<v0+VH/S+2&&v<D+W;v++)for(let u=u0;u<u0+VW/S+2&&u<W;u++){const i=at(u,v),cell=map[i],t=cell.t,a=Math.round(u*S-cam.x),b=Math.round(v*S-cam.y);
+const p=(col,q,r,w,h)=>{x.fillStyle=col;x.fillRect(a+q*4,b+r*4,w*4,h*4)};
+if(t=='void')p('#1d1a24',0,0,10,10);
+else if(t=='floor'||t=='exit'){p('#4a4038',0,0,10,10);p('#5a4e44',1+i%5,2,2,1);p('#3a322c',6,5+i%3,2,1)}
+else if(t=='grass'||t=='tree'||t=='bush'||t in BUILD){p('#4c7a3a',0,0,10,10);p('#5f9146',1+i*7%8,1+i*3%7,1,2);p('#3f6830',1+i*5%8,2+i%6,1,1);p('#6fa352',2+i*3%6,7,1,1)}
+else{p('#4a4558',0,0,10,10);const o=(i*7%3)/2;
+for(const [u,v,w,h] of [[.5,.5+o,5,4],[5.5-o,.25,4,3.5],[.25,5.5,4,4],[4.5,4.25+o,5,4.5]]){p('#2d2937',u,v+.5,w,h);p('#6d687c',u,v+.5,w,h-1);p('#6d687c',u+.5,v,w-1,h);p('#8b8599',u+.5,v+.25,w-1.5,h/2-.5);p('#aca6ba',u+1,v+.5,w/2-.5,.5)}
+p('#2d2937',3+o,4,.5,2);p('#2d2937',3.5+o,5.5,1.5,.5);
+if(ORE[t]){const k=ORE[t][1];for(const [u,v,w,h] of [[1.5,2,2,2.5],[6,1.5,2.5,2],[4,6,3,2.5]]){p('#1b1722',u-.25,v-.25,w+.5,h+.5);p(k,u,v,w,h);p('#0005',u+w/2,v+h/2,w/2,h/2);p('#fffc',u+.25,v+.25,.5,.75)}}}
+if(t=='tree'){p('#0004',2.75,8.25,4.5,1);p('#17131d',4.25,5.5,1.5,3.25);p('#7a5232',4.5,5.5,1,3);p('#17131d',2.75,2.25,4.5,4);p('#17131d',3.5,1.5,3,5.25);p('#2f6b34',3,2.5,4,3.5);p('#2f6b34',3.75,1.75,2.5,4.75);p('#4a9046',3.5,2.25,2.5,2);p('#79bd5c',4,2.5,1,.75);p('#24552a',5.5,4.5,1.25,1.25)}
+if(t=='bush'){p('#0003',1,8,8,2);p('#2f5c2c',1,4,8,5);p('#478540',2,3,6,3);p('#7ab85a',3,3.5,2,1);for(const [u,v] of [[2,5],[5,4],[7,6],[4,7]]){p('#c22847',u,v,1.2,1.2);p('#fff9',u,v,.4,.4)}}
+if(t=='grass'&&i*13%17==0){p(i%2?'#f2d24a':'#e8e4f0',6,5,.8,.8);p('#8b8599',2,7,1.2,.7)}
+drawB(t,p);
+if(/^d_/.test(t)){if(cell.lock){p('#17131d',4,4.5,2.4,2.4);p('#ffd25a',4.3,5,1.8,1.6)}else{const C1=MAT[t.slice(2)][2];p('#17131d',2,1,6,9);p('#4c7a3a',2.4,1.4,5.2,8.6);p(C1,2.4,1.4,1.4,8.6);p('#0005',3.4,1.4,.4,8.6)}}
+const it=items[i];if(it){const q=Math.min(1,(performance.now()-it.born)/600),h=q<.65?5*(1-(q/.65)**2):Math.sin((q-.65)/.35*Math.PI);p('#0004',2,8,6,1);const z=sizeOf(it.t),R=SPR[it.t].map(([c,u,v,w,g])=>[c,5+(u-5)*z,9+(v-9)*z,w*z,g*z]);for(const [,u,v,w,g] of R)p('#17131d',u-.25,v-h-.25,w+.5,g+.5);for(const [col,u,v,w,g] of R){p(col,u,v-h,w,g);p('#fff4',u,v-h,w,.25);p('#0004',u,v-h+g-.25,w,.25)}}
+if(cell.plan){x.strokeStyle='#ffd36b';x.lineWidth=2;x.strokeRect(a+3,b+3,S-6,S-6)}}
+x=main;cam=old}
+x.clearRect(0,0,VW,VH);x.drawImage(bg,Math.round(u0*S-cam.x),Math.round(v0*S-cam.y));
+const now=clock;
+men.forEach((m,n)=>{if(m.in)return;const f=m.k<1?m.f:m.i,l=(u,v)=>u+(v-u)*m.k,run=m.k<1||m.path.length>0,work=!run&&m.job,fr=(now/110|0)%2,st=run?(now/100|0)%4+1:0;
+if(m.k<1&&Math.abs((f/W|0)-(m.i/W|0))>1)m.f=m.i;
+let a=Math.round(l(f%W,m.i%W)*S-cam.x+(m.ox||0)),b=Math.round(l(f/W|0,m.i/W|0)*S-cam.y+(m.oy||0)),dir=work?(m.job.i%W<m.i%W?-1:1):(m.i%W<f%W?-1:1),up=run&&fr?-1:0;
+const p=(col,q,r,w,h)=>{x.fillStyle=col;x.fillRect(a+(dir<0?10-q-w:q)*4,b+r*4,w*4,h*4)};
+if(sel&&sel.includes(m)){x.strokeStyle='#ffd36b';x.lineWidth=3;x.beginPath();x.ellipse(a+20,b+37,17,7,0,0,7);x.stroke()}
+x.save();if(m.adult>clock){x.translate(a+20,b+40);x.scale(.65,.65);x.translate(-a-20,-b-40)}if(m.trait=='Великан'){x.translate(a+20,b+40);x.scale(1.35,1.35);x.translate(-a-20,-b-40)}p('#0005',2,9,6,1);if(m.trait){p('#17131d',4.25,-1.25,1.5,1.5);p(RAR[m.trait][1],4.5,-1,1,1)}
+{const k=(clock-m.atk)/450;m._q=k>=0&&k<1?k:work&&m.job.type!='pick'?(m.hit%800)/800:-1;if(k>=0&&k<1)dir=m.adir;
+if(m._q>=.72&&m._q<.86){x.fillStyle='#ffd25a';const X=a+20+dir*26,Y=b+24;x.fillRect(X-7,Y-2,14,4);x.fillRect(X-2,Y-7,4,14)}}
+if(m.costume&&SKINS[m.costume]){faceVar=men.indexOf(m)&3;swinging=m._q>=0;SKINS[m.costume][1](p,up,st);faceVar=0;swinging=false;drawHeld(m,a,b,up-(/^(sm|zarya)/.test(m.costume)?1:0),work,dir,st,p);x.restore();return}
+if(run){const L=st==1?-1:0,Q=st==3?-1:0;p('#3a2a22',st==1?2.4:3,7+L,1,2);p('#3a2a22',st==3?6.6:6,7+Q,1,2);p(m.skin,7,4.25+up+(st==3?-.7:st==1?.7:0),.9,2)}else{p('#3a2a22',3,7,1,2);p('#3a2a22',6,7,1,2)}
+const shirt=m.shirt,hair=m.hair;
+p('#17131d',2.75,.5+up,4.5,7);p(shirt,3,4+up,4,3);p('#fff4',3,4+up,1.25,2);p('#0004',5.75,4+up,1.25,3);p('#4a3020',3,6.25+up,4,.5);p('#e3c15a',4.75,6.25+up,.5,.5);
+p(m.skin,3,1.25+up,4,2.75);p('#c99270',3,3.5+up,4,.5);p(hair,2.75,.75+up,4.5,1.25);p(hair,2.75,2+up,1,1.25);p('#fff3',3.5,1+up,2,.25);
+p('#fff',4.5,2.25+up,.75,.75);p('#fff',6,2.25+up,.75,.75);p('#17131d',4.9,2.4+up,.4,.6);p('#17131d',6.4,2.4+up,.4,.6);p('#a0605a',5,3.25+up,1.25,.25);
+p(shirt,2.25,4.25+up,.75,1.75);p(m.skin,2.25,6+up,.75,.75);if(m.long){p(hair,2.5,2+up,.75,3);p(hair,6.75,2+up,.75,3)}if(m.beard){p(hair,4,3.25+up,3,1.25)}if(m.trait=='Гений'){p('#222',4.25,2.1+up,2.75,.2);p('#9ef',7,.25+up,.5,.5)};if(!run){p('#1d1510',2.75,8.75,1.5,.5);p('#1d1510',5.75,8.75,1.5,.5)}
+if(m.wear)wearOn(p,m.wear,up,run);
+drawHeld(m,a,b,up,work,dir,st,p);x.restore()});
+for(const q of bits){x.fillStyle=q.col;x.fillRect(q.x-cam.x-2,q.y-cam.y-2,4,4)}}
+function drawB(t,p){const K='#2b2d35';detail(t,p,()=>base(t,p))}
+function detail(t,p,draw){draw();const d=(c,...l)=>{for(const [u,v,w,h] of l)p(c,u,v,w,h)};
+if(t=='bed'){d('#fff',[2.5,2.3,5,.7]);d('#d97a60',[2,4,6,.8]);d('#8a3f2e',[2,6,6,.3],[2,7.5,6,.3]);d('#3f2a18',[1,9,1,1],[8,9,1,1])}
+if(t=='bench'){d('#7a5028',[1,4.5,8,.2],[3.5,3,.2,3],[6,3,.2,3]);d('#c5cbd6',[1.5,2.3,2,.6]);d('#8a5a30',[2.2,2.9,.6,.6]);d('#e3c15a',[2,5,.4,.4],[7.6,5,.4,.4])}
+if(t=='furnace'){d('#8b8599',[1.3,2,3,1],[4.8,3.5,3.5,1],[1.3,5.5,1.5,1],[7,7,1.5,1]);d('#4a4558',[2,0,3,1.5]);d('#ffe27a',[4.3,7.8,1.4,1.2]);d('#222',[3,6.5,4,.3])}
+if(t=='chest'){d('#5a3a1c',[1.5,5.8,7,.2],[1.5,7.2,7,.2]);d('#e3c15a',[1.5,2.5,.8,.8],[7.7,2.5,.8,.8],[1.5,7.7,.8,.8],[7.7,7.7,.8,.8]);d('#222',[4.8,4.8,.4,.8])}
+if(t=='lathe'){d('#fff6',[1,5,8,.4]);d('#e3a53b',[7,3,1.5,1]);d('#222',[5,3.5,.4,2],[2.5,6,.6,.6],[4,6,.6,.6])}
+if(t=='gun'){d('#8a5a30',[6,1.3,2,1.5]);d('#e3b04a',[2,5,.5,1.3],[3,5,.5,1.3],[4,5,.5,1.3]);d('#5a6a4a',[1,4,8,.4])}
+if(t[0]=='d'&&t[1]=='_'){d('#0004',[3.6,2.5,.2,7],[6,2.5,.2,7]);d('#333',[2.5,3.5,1.5,.5],[2.5,8,1.5,.5])}}
+function base(t,p){const K='#2b2d35';if(MACH[t]&&t!='drill'&&t!='shaft'){const [,,A,B]=MACH[t];p('#17131d',.5,2.5,9,7);p(A,1,3,8,6);p('#fff3',1,3,8,.7);
+if(t[0]=='f'){p('#17131d',1.5,0,3,3);p(A,2,.5,2,3);p('#ccc9',2,-1,3,1);p(B,2,5,1.5,1.5);p(B,4.5,5,1.5,1.5);p('#222',6.5,6,2,3)}
+if(t=='sew'){p(K,2,1,6,1.5);p(K,6.5,1,1.5,3);p('#ccc',2.7,2.5,.4,1.5);p(B,1.5,4,4,1.5)}
+if(t=='chem'){p('#cde',3,1,1,2);p(B,2,3,3,3);p('#cde',6.5,2,1,2);p('#f5a',6,4,2,2)}
+if(t=='mech'){p(ST,2,4,3,1);p(ST,3,4,1,4);p(B,6,5,2,2);p(B,6.7,4.3,.6,3.4)}
+if(t=='press'){p(K,2,0,6,2);p(ST,4,2,2,3);p(B,2.5,5,5,1);p('#222',2,7,6,1)}}
+if(t=='drill'){const q=(clock/150|0)%2;p('#17131d',0,8,10,2);p('#c9a13c',.5,8.3,9,1.2);
+for(const [u,v] of [[1,6],[1.7,4],[2.4,2]]){p('#c9a13c',u,v,1,2.3);p('#c9a13c',9-u,v,1,2.3)}p('#c9a13c',2.5,5,5,.5);
+p('#17131d',2.5,-.5,5,3);p('#b5563f',3,0,4,2);p(ST,4.3,2,1.4,5);for(let v=2.5+q*.5;v<7;v++)p(DK,3.8,v,2.4,.4);p(ST,4.6,7,.8,1.3);p('#aaa3b6',2.5+q,7.6,1,.6);p('#aaa3b6',6.5-q,7.4,1,.6)}
+if(t=='shaft'){p('#6b4a2c',0,1,10,9);p('#17131d',1.5,2.5,7,6.5);p('#c99358',3,2.5,.6,6.5);p('#c99358',6.4,2.5,.6,6.5);for(let v=3.5;v<9;v+=1.5)p('#c99358',3,v,4,.5)}
+if(t=='exit'){p('#6b4a2c',2,0,1,10);p('#6b4a2c',7,0,1,10);for(let q=1;q<10;q+=2)p('#c99358',3,q,4,.5)}
+if(TANK[t]){const A=TANK[t][2],h=t=='tank_h'?1:0;p('#17131d',0,5,10,5);p('#4a4d58',.5,7,9,2.5);for(let q=1;q<9;q+=2)p(ST,q,7.75,1,1);p(A,1,5-h,8,2+h);p(A,3,2-h,4,3);p('#fff3',3,2-h,4,.5);p(A,7,3-h,3,1);if(h)p(A,7,4,3,1)}
+if(t=='bench'){p('#3f2a18',2,6,1,3);p('#3f2a18',7,6,1,3);p('#a8743f',1,3,8,3);p('#c99358',1,3,8,1);p('#9aa',3,2,3,1);p('#765',6,1,1,2)}
+if(t=='bed'){p('#6b4a2c',1,1,8,9);p('#b5563f',2,4,6,5);p('#eee6d0',2,2,6,2)}
+if(t[1]=='_'){const [,,C1,C2]=MAT[t.slice(2)],k=t[0];
+if(k=='f'){p(C1,0,0,10,10);for(let q=0;q<10;q+=t=='f_wood'?3:5){p(C2,0,q,10,.3);if(t!='f_wood')p(C2,q,0,.3,10)}}
+else{p('#17131d',0,0,10,10);p(C2,.3,.3,9.4,9.4);for(let q=0;q<3;q++){p(C1,.6,.6+q*3,q%2?3:5.5,2.4);p(C1,q%2?4:6.5,.6+q*3,q%2?5.4:2.9,2.4)}
+if(k=='d'){p('#17131d',2,1,6,9);p(C1,2.5,1.5,5,8.5);p(C2,4.8,1.5,.4,8.5);p('#e3c15a',6,5.5,1,1)}
+if(k=='b'){p('#17131d',1.6,2.6,6.8,4.8);p('#4c7a3a',2,3,6,4);p('#5f9146',2.8,4,.6,2);p('#5f9146',6,3.5,.6,1.5);p('#3f6830',4.2,5.5,1,1);p('#17131d',4.7,3,.6,4);p(C1,1.6,7.4,6.8,.6)}}}
+if(t=='fire'){const q=(clock/120|0)%2;for(const u of [1,3,5,7])p('#8b8599',u,8,2,1.5);p('#6b4a2c',2,7,6,1.2);p('#e0572f',3,4+q,4,3-q);p('#f6a23c',3.8,3-q,2.4,4+q);p('#ffe27a',4.4,5,1.2,2)}
+if(t=='farm'){p('#5a3a22',0,0,10,10);for(const v of [2,5,8]){p('#3f2a18',0,v,10,1);for(const u of [1,4,7]){p('#6fa352',u,v-1.5,1.5,1.5);p('#c22847',u+.5,v-1.5,.6,.6)}}}
+if(t=='turret'){p('#17131d',1,5,8,5);p('#6b7080',1.5,5.5,7,4);p('#4a4d58',3,2,4,4);p('#2b2d35',6,3,4,1.2);p('#e33',4,3,1,1)}
+if(t=='medpost'){p('#17131d',.5,1.5,9,8.5);p('#eee',1,2,8,7.5);p('#c33',4,3,2,5);p('#c33',2.5,4.5,5,2)}
+if(t=='sandbag'){for(const [u,v] of [[0,7],[5,7],[2.5,4.5]]){p('#17131d',u,v,5,3);p('#b9a06a',u+.3,v+.3,4.4,2.4);p('#8a7648',u+.3,v+2,4.4,.6)}}
+if(t=='barrel'){p('#17131d',2,1,6,9);p('#8a5a30',2.5,1.5,5,8);p('#4a4d58',2.5,3,5,.8);p('#4a4d58',2.5,7,5,.8);p('#4aa3ff',3,1.5,4,1)}
+if(t=='well'){p('#17131d',1,5,8,5);p('#8b8599',1.5,5.5,7,4);p('#4aa3ff',2.5,5.5,5,1.5);p('#6b4a2c',1.5,1,1,5);p('#6b4a2c',7.5,1,1,5);p('#a8432f',.5,0,9,2)}
+if(t=='torch'){p('#6b4a2c',4.5,4,1,6);p('#e0572f',3.8,2,2.4,2.5);p('#ffe27a',4.4,2.8,1.2,1.5)}
+if(t=='spikes')for(const [u,v] of [[1,3],[4,2],[7,3],[2,6],[6,6]]){p('#17131d',u,v,2,3);p('#c9a15a',u+.6,v-.5,.8,3)}
+if(t=='beartrap'){p('#4a4d58',2,5,6,3);p('#17131d',3,6,4,1);for(const u of [2,4,6])p('#c5cbd6',u,4,1,1.5)}
+if(t=='chest'){p('#17131d',1,2,8,7);p('#8a5a30',1.5,2.5,7,6);p('#c99358',1.5,2.5,7,2);p('#e3c15a',1.5,4.5,7,.75);p('#e3c15a',4.25,4,1.5,2)}
+if(t=='furnace'){p('#6e6878',1,1,8,9);p('#222',3,5,4,4);p('#f6a23c',4,7,2,2)}
+if(t=='lathe'){p(DK,1,5,8,3);p(ST,2,3,2,2);p(ST,4,4,5,1);p('#222',2,8,1,2);p('#222',7,8,1,2)}
+if(t=='gun'){p('#3f4a38',1,4,8,4);p('#222',2,8,1,2);p('#222',7,8,1,2);p(DK,2,2,6,1);p(DK,3,3,1,1)}}
+for(const k in BUILD){const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d');drawB(k,(col,q,r,w,h)=>{g.fillStyle=col;g.fillRect(4+q*4,4+r*4,w*4,h*4)});URL_[k]=e.toDataURL()}
+const GUNS=[...Object.keys(NW),'spear','bow','knife','sword','pistol','shotgun','rifle','smg','sniper','mgun','rpg'],slotOf=k=>k in WEAR?'wear':GUNS.includes(k)?'weapon':'';
+function equip(k){const t=slotOf(k),m=(sel||men).find(m=>m[t]!=k);if(!inv[k]||!m)return msg('Это уже надето у всех выбранных.');if(m[t])inv[m[t]]++;inv[k]--;m[t]=k;msg(WHO[men.indexOf(m)]+': '+NAMES[k]);panel()}
+function strip(){for(const m of sel||men)for(const t of ['wear','weapon'])if(m[t]){inv[m[t]]++;m[t]=null}msg('Всё снято и убрано на склад.');panel()}
+function add(j,cost,who){for(const k in cost)if(inv[k]<cost[k]){msg('Не хватает: '+Object.keys(cost).map(k=>NAMES[k]+' '+cost[k]).join(', '));return false}for(const k in cost)inv[k]-=cost[k];tasks.unshift({...j,cost,who});return true}
+function craft(r){const at=map.findIndex(c=>c.t==r.at);if(at<0)return msg('Сначала построй: '+BUILD[r.at][0]);
+const busy=m=>[m.job,...tasks].some(j=>j&&j.type=='craft'&&j.who==m),list=(sel||men),m=list.find(m=>!busy(m)&&!m.in&&!(m.adult>clock)&&(!r.eq||(r.eq=='weapon'||r.eq=='wear'?m[r.eq]!=r.val:(m[r.eq]||0)<r.val)));
+if(!m)return msg('Уже есть или делается.');drop(m);if(add({i:at,type:'craft',r},r.cost,m))msg('Идёт делать: '+NAMES[r.out]);panel()}
+function collect(){let n=0;for(const m of (sel||men))for(let v=-3;v<3;v++)for(let u=-3;u<3;u++){const cu=m.i%W+u,i=m.i+v*W+u;if(cu<0||cu>=W||!items[i]||[...tasks,...men.map(m=>m.job)].some(j=>j&&j.type=='pick'&&j.i==i))continue;tasks.unshift({i,type:'pick',who:sel});n++}msg(n?'Собирают предметы: '+n:'Рядом ничего нет.')}
+function pickMan(m){const g=sel?sel.filter(q=>q!=m):[];if(!sel||!sel.includes(m))g.push(m);sel=g.length?g:null;msg(sel?'Группа: '+sel.map(q=>WHO[men.indexOf(q)]).join(', '):'Управление всеми.');panel()}
+let test=false,god=false;const cap=()=>test||god?1e9:map.some(c=>c.t=='chest')?10000:20,used=()=>Object.values(inv).reduce((a,b)=>a+b,0);
+let next=0;
+function birth(){const bed=map.findIndex(c=>c.t=='bed'),adults=men.filter(m=>!m.dead&&!(m.adult>clock)),pool=sel&&sel.length==2?sel:adults,mom=pool.find(m=>m.girl),dad=pool.find(m=>!m.girl);
+if(bed<0)return msg('Сначала построй кровать.');if(!mom||!dad||mom.adult>clock||dad.adult>clock)return msg('Нужны взрослые мужчина и женщина.');
+if(clock<next)return msg('Подожди ещё '+Math.ceil((next-clock)/1000)+' с.');if(men.filter(m=>!m.dead).length>=12)return msg('В лагере уже максимум людей.');
+next=clock+60000;const f=(mom.fert+dad.fert)/20;if(Math.random()>.2+f*.7)return msg('Неудача. Попробуйте позже.');
+const count=Math.random()<f*.4&&men.length<11?2:1,gene=k=>Math.max(1,Math.min(10,Math.round((mom[k]+dad[k])/2+Math.random()*4-2)));
+for(let n=0;n<count;n++){const girl=Math.random()<.5,name=(girl?['Мила','Зоя','Нина','Лиза','Юля','Аня']:['Лев','Марк','Ян','Егор','Рома','Илья'])[Math.random()*6|0],p=[bed,...nb(bed)].find(walk)??mom.i;
+men.push({i:p,path:[],job:null,hit:0,f:null,k:1,tool:0,girl,long:girl,beard:false,adult:clock+120000,shirt:SH[Math.random()*SH.length|0],hair:(n?mom:dad).hair,skin:(Math.random()<.5?mom:dad).skin,trait:roll(),beauty:gene('beauty'),fert:gene('fert'),str:gene('str'),iq:gene('iq')});const c=men[men.length-1];if(c.trait=='Гений')c.iq=10;if(c.trait=='Великан'||c.trait=='Силач')c.str=10;WHO.push(name)}
+msg(count==2?'Родилась двойня!':'Родился ребёнок!');panel()}
+function tap(i){const cell=map[i],who=men.find(m=>m.i==i&&!m.in);
+if(who&&mode=='mine'){pickMan(who);return}
+if(mode=='mine'&&/^d_/.test(cell.t)&&!cell.plan){if(!cell.lock&&(men.some(m=>!m.in&&m.i==i)||items[i]))return msg('В проёме кто-то или что-то есть.');cell.lock=!cell.lock;bgT=-999;return msg(cell.lock?'Дверь закрыта.':'Дверь открыта.')}
+if(mode=='erase'){const all=[...tasks,...men.map(m=>m.job)],j=all.find(j=>j&&j.i==i&&j.type!='pick'&&j.type!='craft');
+if(j){const n=tasks.indexOf(j);if(n>=0)tasks.splice(n,1);else for(const m of men)if(m.job==j){m.job=null;m.path=[]}cancel(j)}
+else if(cell.t in BUILD&&cell.t!='shaft'&&!cell.plan){const c=BUILD[cell.t][1];for(const k in c)inv[k]+=Math.min(c[k],Math.max(0,cap()-used()));map[i]={t:'grass'}}return panel()}
+if(cell.plan){const mine=j=>j&&j.type=='mine'&&j.i==i;if(tasks.some(mine)||men.some(m=>mine(m.job))){for(let n=tasks.length-1;n>=0;n--)if(mine(tasks[n]))tasks.splice(n,1);for(const m of men)if(mine(m.job)){m.job=null;m.path=[]}delete cell.plan;msg('Добыча отменена.')}return}
+if(mode!='mine'){if(!walk(i)||cell.t==mode||cell.t=='shaft'||cell.t=='exit'||who||items[i])return;
+if(mode=='shaft'&&(lv||!map.some(q=>q.t=='drill')))return msg('Сначала построй бур. Шахта строится только наверху.');
+if(VEH[mode]&&!map.some(q=>q.t==VEH[mode].need))return msg('Сначала построй: '+BUILD[VEH[mode].need][0]);
+if(TANK[mode]&&!map.some(q=>q.t=='ftank'))return msg('Сначала построй танковый завод.');if(add({i,type:mode},BUILD[mode][1],sel)){cell.plan=1;tasks.push(tasks.shift())}}
+else if(items[i]){tasks.unshift({i,type:'pick',who:sel})}
+else if(walk(i)){for(const m of (sel||men.filter(m=>!m.job&&!m.in).slice(0,1)).filter(m=>!m.in)){drop(m);m.path=route(m.i,i,true)||[]}}
+else if(cell.t in NEED){cell.plan=1;if(sel)sel.forEach(drop);tasks.unshift({i,type:'mine',who:sel});if(!(sel||men).some(m=>m.tool>=NEED[cell.t]))msg('Инструмент слабый: копать будем очень долго.')}
+panel()}
+function drop(m){m.hold=false;if(m.job){tasks.push({...m.job,who:null});m.job=null}m.path=[]}
+let down,z=1,pinch=0;const pts=new Map();
+const tile=e=>{const r=c.getBoundingClientRect(),k=VW/r.width;return[Math.min(W-1,((e.clientX-r.left)*k+cam.x)/S|0),Math.min(D+W-1,((e.clientY-r.top)*k+cam.y)/S|0)]};
+const lim=(v,m)=>Math.max(0,Math.min(W*S-m,v));
+const limY=v=>lv*D*S+lim(v-lv*D*S,VH),look=i=>{lv=(i/W|0)>=D?1:0;cam={x:lim(i%W*S-VW/2,VW),y:limY((i/W|0)*S-VH/2)};speeds()};
+function zoom(f){const cx=cam.x+VW/2,cy=cam.y+VH/2;z=Math.max(.3,Math.min(2.5,z*f));fit();cam={x:lim(cx-VW/2,VW),y:limY(cy-VH/2)}}
+const dist=()=>{const [a,b]=[...pts.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
+c.onpointerdown=e=>{pts.set(e.pointerId,e);c.setPointerCapture(e.pointerId);if(pts.size>1){pinch=dist();down=null;return}
+down={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,drag:false,last:tile(e)};if(mode!='mine')tap(at(...down.last))};
+c.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,e);if(pts.size>1){const d=dist();if(pinch)zoom(d/pinch);pinch=d;return}if(!down)return;
+if(mode!='mine'){const [u,v]=tile(e),[a,b]=down.last,n=Math.max(Math.abs(u-a),Math.abs(v-b));for(let q=1;q<=n;q++)tap(at(Math.round(a+(u-a)*q/n),Math.round(b+(v-b)*q/n)));down.last=[u,v];return}
+const k=VW/c.getBoundingClientRect().width,dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>10)down.drag=true;if(down.drag)cam={x:lim(down.cx-dx*k,VW),y:limY(down.cy-dy*k)}};
+c.onpointerup=e=>{pts.delete(e.pointerId);if(down&&!down.drag&&mode=='mine')tap(at(...tile(e)));down=null};
+c.onpointercancel=e=>{pts.delete(e.pointerId);down=null};
+function btn(box,text,on,fn,ic){const b=document.createElement('button');b.textContent=text;if(ic){const g=document.createElement('img');g.src=URL_[ic];b.prepend(g)}if(on)b.className='on';b.onclick=fn;$(box).append(b)}
+const cost=o=>Object.keys(o).map(k=>NAMES[k]+' '+o[k]).join(', ');
+let cgroup='';
+function panel(){$('t').textContent='';$('p').textContent='';
+for(const n of ['Добыча','Стройка','Крафт','Поселенцы','Отряд','Склад'])btn('t',n,n==tab,()=>{tab=tab==n?'':n;mode='mine';panel();speeds()});
+const text=(t,ic)=>{const d=document.createElement('div');d.textContent=t;if(ic){const g=document.createElement('img');g.src=URL_[ic];d.prepend(g)}$('p').append(d)};
+if(tab=='Добыча'){btn('p','Собрать всё',false,collect);btn('p','К лагерю',false,()=>{look(men[0].i)})}
+if(tab=='Стройка')btn('p','✔ Готово',false,done);if(tab=='Стройка')btn('p','✖ Отмена и снос',false,()=>{mode='erase';tab='';msg('Проведи по тому, что убрать.');panel();speeds()});if(tab=='Стройка')for(const k in BUILD)btn('p',BUILD[k][0]+': '+cost(BUILD[k][1]),mode==k,()=>{mode=k;tab='';msg('Веди пальцем по карте. Двумя пальцами: зум.');panel();speeds()},k);
+if(tab=='Крафт'){btn('p','✔ Готово',false,done);const ST_=['fire','bench','furnace','lathe','gun','sew','chem','mech','press','fsteel','fmil'];
+for(const c of CATS){const all=RECIPES.filter(r=>ST_.includes(r.at)&&catOf(r)==c);btn('p',(cgroup==c?'▾ ':'▸ ')+c+' ('+all.length+')',cgroup==c,()=>{cgroup=cgroup==c?'':c;panel()});
+if(cgroup==c)for(const k of ST_){const list=all.filter(r=>r.at==k);if(list.length)text(BUILD[k][0]);for(const r of list)btn('p',NAMES[r.out]+(r.n>1?' ×'+r.n:'')+': '+cost(r.cost)+info(r.out),false,()=>craft(r),r.out)}}}
+if(tab=='Поселенцы')btn('p','👶 Завести ребёнка',false,birth);if(tab=='Поселенцы')men.forEach((m,n)=>{if(m.dead)return;btn('p',WHO[n],false,()=>{look(m.i)});text((m.trait||'Без особенностей')+' · '+RAR[m.trait][0]+'. Красота '+m.beauty+', плодовитость '+m.fert+', сила '+m.str+', ум '+m.iq+'. Кирка: '+PICK[m.tool]+'. Топор: '+(m.axe?'есть':'нет')+'. Оружие: '+(m.weapon?NAMES[m.weapon]:'нет')+'. Одежда: '+(m.wear?NAMES[m.wear]:'своя'));for(const e of [...$('p').children].slice(-2)){e.style.border='3px solid '+RAR[m.trait][1];e.style.boxShadow='0 0 8px '+RAR[m.trait][1]}});
+if(tab=='Отряд'){men.forEach((m,n)=>{if(m.dead)return;btn('p',WHO[n],!!sel&&sel.includes(m),()=>pickMan(m));});btn('p','Объединить всех',!!sel&&sel.length==men.length,()=>{sel=men.filter(m=>!m.dead);msg('Все в одной группе.');panel()});btn('p','Распустить',!sel,()=>{sel=null;panel()});
+btn('p','Стоп',false,()=>{for(const m of (sel||men)){if(m.job){cancel(m.job);m.job=null}m.path=[];m.foe=null}for(let n=tasks.length-1;n>=0;n--)if(!sel||[].concat(tasks[n].who).some(m=>sel.includes(m)))cancel(tasks.splice(n,1)[0]);panel()})}
+if(tab=='Склад'){btn('p','✔ Готово',false,done);const n=v=>v>99?'99+':v;text('Занято '+n(used())+' из '+cap());
+const G={'🍞 Еда и медицина':['bread','berries','stew','bandage','medkit','water'],'🪨 Ресурсы':['wood','stone','fiber',...Object.keys(ORE)],'⚙️ Компоненты':['ingot','cingot','steel','part',...Object.keys(NP).filter(k=>k!='medkit'),...Object.keys(PARTS)],'🔫 Оружие и патроны':['ammo',...Object.keys(NW),'spear','bow','knife','sword','pistol','shotgun','rifle','smg','sniper','mgun','rpg'],'🪖 Одежда и броня':Object.keys(WEAR),'⛏️ Инструменты и прочее':['pickw','picks','axe','bed',...Object.keys(EX).filter(k=>k!='water')]};
+for(const g in G){const have=G[g].filter(k=>inv[k]);btn('p',g+' ('+n(have.length)+')',group==g,()=>{group=group==g?'':g;panel()});if(group==g){for(const k of have){if(slotOf(k))btn('p',NAMES[k]+': '+n(inv[k])+' · надеть'+info(k),false,()=>equip(k),k);else text(NAMES[k]+': '+n(inv[k]),k)}if(have.some(slotOf)||g[0]=='\uD83E')btn('p','Снять всё',false,strip);if(!have.length)text('Пусто')}}}}
+function fit(){const k=Math.min(innerWidth,innerHeight)/300*z;VW=c.width=Math.round(innerWidth/k);VH=c.height=Math.round(innerHeight/k)}
+onresize=fit;fit();cam={x:(C+.5)*S-VW/2,y:(C+.5)*S-VH/2};
+for(let n=0;n<650;n++){const i=Math.random()*W*W|0;if(map[i].t=='grass'&&Math.hypot(i%W-C,(i/W|0)-C)>3)map[i]={t:'bush'}}
+let DAY=60000,TRIBES=[['Волки','#8b8f9c','spear'],['Вороны','#4b3a6a','bow'],['Кабаны','#8a4a35','spear'],['Речные люди','#2f8a86','bow']];
+let day=1,foes=[],fight=0;
+const DMG={spear:12,bow:10,knife:9,sword:12,pistol:18,shotgun:28,rifle:30,smg:24,sniper:45,mgun:40,rpg:70},RANGE={bow:5,pistol:4,shotgun:3,rifle:6,smg:4,sniper:9,mgun:6,rpg:6};
+const dist2=(a,b)=>Math.max(Math.abs(a%W-b%W),Math.abs((a/W|0)-(b/W|0)));
+TRIBES.push(['Медведи','#6b4a2c','club'],['Змеи','#4f7a3a','sword'],['Ястребы','#b5862f','bow'],['Пепельные','#55525c','mace'],['Снежные','#b9c8d8','spear'],['Пустынники','#c9a15a','sabre']);
+const TL={
+'#8b8f9c':{cape:'#6d7180',hat:[['#8b8f9c',2.5,0,5,2],['#8b8f9c',2.5,-.9,1.2,1],['#8b8f9c',6.3,-.9,1.2,1],['#c9ccd6',3.5,1,3,.6],['#eee',3,1.6,.5,.8],['#eee',6.5,1.6,.5,.8],['#eee',3.2,4,1,.8],['#eee',4.8,4,1,.8]]},
+'#4b3a6a':{cape:'#221a33',hat:[['#221a33',2.5,0,5,2],['#e3a53b',7,1.5,2,.8],['#0e0a16',2,-1,1,2],['#4b3a6a',3,-1.3,.7,1.5],['#221a33',2.2,2,1,2.5]]},
+'#8a4a35':{cape:'#5c2f22',hat:[['#6b3a2a',2.5,0,5,2],['#c98a7a',5,3,2.5,1.2],['#fff3d0',4.3,3.6,.6,1.4],['#fff3d0',7.6,3.6,.6,1.4],['#3a1d14',3.5,-.8,4,.9]]},
+'#2f8a86':{cape:null,hat:[['#c9b56a',1.5,.8,7,.7],['#c9b56a',3,-.4,4,1.3],['#8a7a40',3,.4,4,.4],['#7fe0d8',3,3,.8,.4],['#7fe0d8',3,4.8,1,.6],['#7fe0d8',5,5.4,1,.6]]},
+'#6b4a2c':{cape:'#4a321c',hat:[['#6b4a2c',2,-.2,6,2.3],['#6b4a2c',2,-1.2,1.6,1.4],['#6b4a2c',6.4,-1.2,1.6,1.4],['#c99a70',2.4,-.8,.8,.7],['#c99a70',6.8,-.8,.8,.7],['#6b4a2c',1.8,4,1.6,2],['#eee',4,4.4,.4,1],['#eee',5.2,4.8,.4,1],['#eee',6.4,4.4,.4,1]]},
+'#4f7a3a':{cape:'#2f4a22',hat:[['#4f7a3a',2.3,0,5.4,2],['#d8d04a',3.2,.5,1,.7],['#d8d04a',6,.5,1,.7],['#8fc06a',4.5,-.6,1,1],['#c33',5.3,3.6,.4,1.2],['#d8d04a',3,5,4,.4]]},
+'#b5862f':{cape:'#7a5518',hat:[['#eee',2,-1.6,.9,3],['#b5862f',3.2,-2,.9,3],['#eee',4.6,-2.3,.9,3],['#c33',2,-1.6,.9,.8],['#c33',4.6,-2.3,.9,.8],['#c33',2.5,1.2,5,.6],['#fff',3,3.3,4,.3]]},
+'#55525c':{cape:'#2e2c33',hat:[['#3a3840',2.3,-.3,5.4,2.4],['#3a3840',2,1.5,1.3,3.5],['#aaa7b2',3.2,3,3.6,.4],['#ff7a30',4.5,2.3,.8,.6],['#ff7a30',6,2.3,.8,.6],['#ff7a30',4.8,5,.5,.5]]},
+'#b9c8d8':{cape:'#8fa2b8',hat:[['#dfe9f4',2.3,-.3,5.4,2],['#fff',2,1.3,6,.8],['#fff',2,2,1,2.3],['#fff',2.3,4,5.4,.8],['#7fb8e8',4.7,.3,.8,.8]]},
+'#c9a15a':{cape:'#e6d2a0',hat:[['#efe2bd',2.3,-.2,5.4,1.9],['#c9a15a',2.3,.7,5.4,.4],['#efe2bd',1.8,1,1.2,3.2],['#c9a15a',3,3.1,4,1.4],['#c33',5,.1,1,.7]]}};
+function scouts(){const from=(men.find(m=>m.i<W*W)||{i:at(C,C)}).i,seen=new Set([from]),q=[from];for(let h=0;h<q.length;h++)for(const j of nb(q[h]))if(j<W*W&&walk(j)&&!seen.has(j)){seen.add(j);q.push(j)}
+if(q.length<8)return;const edge=q.slice(Math.min(1500,q.length>>1)).slice(0,12);
+const [tribe,col,w]=TRIBES[Math.random()*TRIBES.length|0],s=edge[Math.random()*edge.length|0];for(let n=0;n<2;n++)foes.push({i:s,f:s,k:1,path:route(s,from)||[],home:s,col,w,hp:40,skin:SKIN[Math.random()*4|0],hair:HR[Math.random()*HR.length|0],girl:Math.random()<.4,beard:Math.random()<.5,back:false,wait:0});msg('Пришли 2 разведчика племени «'+tribe+'»!')}
+function newDay(){day++;for(let n=0;n<80;n++){const i=Math.random()*W*W|0;if(map[i].t=='grass'&&!items[i]&&Math.hypot(i%W-C,(i/W|0)-C)>5)map[i]={t:n<48?'bush':'tree'}}
+msg('День '+day+(men.some(m=>m.hungry)?'. Не всем хватило еды!':''));if(day%2==1)scouts();panel()}
+function walkStep(u,dt,ms){if(u.k<1){u.k=Math.min(1,u.k+dt/ms);return}if(u.path.length&&walk(u.path[0])){u.f=u.i;u.i=u.path.shift();u.k=0}else u.path=[]}
+const baseStep=step;step=function(dt){for(const m of men){m.hp??=100;if(m.ko){m.path=[];if(clock>m.ko){m.ko=0;m.hp=40}}}
+baseStep(dt);if(clock>day*DAY)newDay();
+for(const e of foes)walkStep(e,dt,260);
+const hit=fight+dt>800;fight=hit?0:fight+dt;
+for(const m of men){const e=m.foe;if(!e)continue;if(!foes.includes(e)||e.hp<=0||m.ko){m.foe=null;m.path=[];continue}
+const gun=RANGE[m.weapon]&&(/bow/.test(m.weapon)||inv.ammo>0);
+if(dist2(m.i,e.i)<=(gun?RANGE[m.weapon]+(m.trait=='Снайпер'?3:0):1)){m.path=[];if((m.cd||0)<=clock){m.cd=clock+stat(m.weapon)[2];m.atk=clock;m.adir=e.i%W<m.i%W?-1:1;shot(m.weapon);if(gun&&!/bow/.test(m.weapon))inv.ammo--;const dm=(RANGE[m.weapon]&&!gun?5:DMG[m.weapon]||5)+(m.trait=='Берсерк'?8:0);if(gun)fire(at_(m),at_(e),dm,false,/bow/.test(m.weapon));else hurtFoe(e,dm)}}
+else if(m.k==1&&!m.path.length&&!m.hold){const r=route(m.i,e.i);if(r)m.path=r.slice(0,1);else{m.foe=null;msg('До врага не добраться.')}}}
+for(const e of foes)if(e.hp<=0){items[e.i]??={t:e.w,n:1,born:performance.now()}}
+for(const e of foes)if(e.hp<=0){const [px,py]=at_(e);corpses.push({x:px,y:py,born:clock})}
+foes=foes.filter(e=>e.hp>0&&!e.gone);
+const all=[...men,...foes];for(const u of all){u.ox=(u.ox||0)*.96;u.oy=(u.oy||0)*.96}
+const pos=u=>{const f=u.k<1?u.f:u.i;return[(f%W+(u.i%W-f%W)*u.k)*S+u.ox,((f/W|0)+((u.i/W|0)-(f/W|0))*u.k)*S+u.oy]};
+for(let a=0;a<all.length;a++)for(let b=a+1;b<all.length;b++){const p=all[a],q=all[b],[x1,y1]=pos(p),[x2,y2]=pos(q);let dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy);if(d<22){if(d<.1){dx=1;d=1}const h=(22-d)/2;dx*=h/d;dy*=h/d;p.ox-=dx;p.oy-=dy;q.ox+=dx;q.oy+=dy}}}
+const baseDraw=draw;draw=function(){baseDraw();
+for(const e of foes){if(e.gem)continue;const f=e.k<1?e.f:e.i,a=(f%W+(e.i%W-f%W)*e.k)*S-cam.x+(e.ox||0),b=((f/W|0)+((e.i/W|0)-(f/W|0))*e.k)*S-cam.y+(e.oy||0),r=(clock/110|0)%2&&e.path.length;
+const d=e.i%W<f%W?-1:1,up=r?-1:0,p=(c,u,v,w,h)=>{x.fillStyle=c;x.fillRect(a+(d<0?10-u-w:u)*4,b+v*4,w*4,h*4)};p('#0005',2,9,6,1);p('#17131d',2.75,.5+up,4.5,7);
+const look=TL[e.col];if(look&&look.cape){p('#17131d',1.4,3.8+up,3,4.6);p(look.cape,1.7,4+up,2.6,4.1);p('#0004',1.7,7.4+up,2.6,.7)}
+p('#3a2a22',r?2:3,7,1,2);p('#3a2a22',r?7:6,7,1,2);p(e.col,3,4+up,4,3);p('#fff4',3,4+up,1.25,2);p('#0004',5.75,4+up,1.25,3);p('#4a3020',3,6.25+up,4,.5);
+p(e.skin,3,1.25+up,4,2.75);p(e.hair,2.75,.75+up,4.5,1.25);p(e.hair,2.75,2+up,1,1.25);if(e.girl){p(e.hair,2.5,2+up,.75,3);p(e.hair,6.75,2+up,.75,3)}else if(e.beard)p(e.hair,4,3.25+up,3,1.25);
+p('#fff',4.5,2.25+up,.75,.75);p('#fff',6,2.25+up,.75,.75);p('#17131d',4.9,2.4+up,.4,.6);p('#17131d',6.4,2.4+up,.4,.6);p('#c22',2.75,1.5+up,4.5,.5);p(e.col,4,-.25+up,.75,1.25);p('#fff',4,-.5+up,.75,.5);
+p(e.col,2.25,4.25+up,.75,1.75);p(e.skin,2.25,6+up,.75,.75);if(look)for(const [c,u,v,w,h] of look.hat)p(c,u,v+up,w,h);
+for(const [,u,v,w,h] of SPR[e.w])p('#17131d',5.6+u*.75,1.5+v*.75+up,w*.75+.5,h*.75+.5);for(const [c,u,v,w,h] of SPR[e.w])p(c,5.85+u*.75,1.75+v*.75+up,w*.75,h*.75);
+p('#300',2,-3.6,6,.6);p('#6f4',2,-3.6,6*Math.max(0,e.hp)/40,.6);
+const tn=(TRIBES.find(t=>t[1]==e.col)||[''])[0];x.save();x.font='9px sans-serif';x.textAlign='center';x.fillStyle='#000a';x.fillText(tn,a+21,b-16);x.fillStyle='#fff';x.fillText(tn,a+20,b-17);x.restore()}
+if(opt.bars)for(const m of men){if(m.in)continue;const f=m.k<1?m.f:m.i,a=Math.round((f%W+(m.i%W-f%W)*m.k)*S-cam.x+(m.ox||0)),b=Math.round(((f/W|0)+((m.i/W|0)-(f/W|0))*m.k)*S-cam.y+(m.oy||0));
+const q=(c,u,v,w,h)=>{x.fillStyle=c;x.fillRect(a+u,b+v,w,h)};
+q('#e3394a',7,-9,2,2);q('#e3394a',10,-9,2,2);q('#e3394a',7,-7,5,1);q('#e3394a',8,-6,3,1);q('#e3394a',9,-5,1,1);q('#000a',14,-8,20,3);q(m.ko?'#e33':'#6f4',15,-7,18*Math.max(0,m.hp??100)/100,1);
+q('#c9752f',7,-3,4,3);q('#eee',11,-1,2,2);q('#000a',14,-3,20,3);q('#f6a23c',15,-2,18*Math.max(0,m.food??100)/100,1);if(m.ko){x.fillStyle='#fff';x.fillText('zzz',a+14,b-12)}}
+x.fillStyle='#000a';x.fillRect(4,4,64,16);x.fillStyle='#fff';x.font='11px sans-serif';x.fillText((dark()>.3?'🌙 Ночь ':'☀ День ')+day,10,16)};
+const baseTap=tap;tap=function(i){if(mode=='mine'){const e=foes.find(e=>dist2(e.i,i)<=1);
+if(e){const g=(sel||men).filter(m=>!m.in&&!m.ko&&!(m.adult>clock));for(const m of g){drop(m);m.foe=e}return msg('В атаку! Бегут: '+g.length)}
+if(!men.some(m=>m.i==i))for(const m of sel||men)m.foe=null}baseTap(i)};
+for(const k in NW){DMG[k]=NW[k][1];if(NW[k][2]>1)RANGE[k]=NW[k][2]}
+function stat(k){return[DMG[k]||5,RANGE[k]||1,NW[k]?NW[k][3]:({knife:500,sword:800,smg:350,mgun:300,shotgun:1400,sniper:2000,rpg:2500,pistol:700,rifle:500})[k]||900]}
+function prot(k){return NC[k]?NC[k][3]:({clothes:5,vatnik:20,overall:15,camo:20,army:35,armor:70})[k]||0}
+function info(k){if(GUNS.includes(k)){const [d,r,t]=stat(k);return' | урон '+d+', дальность '+r+', перезарядка '+t/1000+' с'}if(k in WEAR)return' | защита '+prot(k)+'%, скорость '+Math.round((NC[k]?NC[k][4]:1)*100)+'%';return''}
+let opt={bars:true,day:300000},slot=0,open_=true;
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return null}};
+opt={...opt,...store('lg_opt')};if(![180000,300000,600000].includes(opt.day))opt.day=300000;DAY=opt.day;
+function save(){if(!slot)return;const st={...inv},mp=map.map(c=>c.lock?{t:c.t,lock:true}:{t:c.t});for(const j of [...tasks,...men.map(m=>m.job)])if(j&&j.cost)for(const k in j.cost)st[k]+=j.cost[k];
+const its={};for(const i in items)its[i]={...items[i],born:0};
+if(!store('lg2_'+slot,{map:mp,link,items:its,inv:st,who:WHO,men:men.map(m=>({...m,board:null,job:null,path:[],foe:null,k:1,f:null,ox:0,oy:0})),clock,day,next,cam,lv,DAY}))msg('Не получилось сохранить!')}
+function load(d){map.splice(0,map.length,...d.map);Object.assign(link,d.link);for(let i=0;i<W*W;i++)if(map[i].t in ORE&&!['iron','coal'].includes(map[i].t))map[i]={t:'stone'};for(const i in items)delete items[i];Object.assign(items,d.items);Object.assign(inv,d.inv);WHO.splice(0,WHO.length,...d.who);men.splice(0,men.length,...d.men);tasks.length=0;clock=d.clock*opt.day/(d.DAY||60000);day=d.day;next=d.next;cam=d.cam;lv=d.lv;DAY=opt.day;for(const m of men){m.ko=0;m.cd=0}day=Math.max(day,1)}
+const ui=document.createElement('div');ui.style.cssText='position:fixed;inset:0;z-index:20;background:#1d1a24f2;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;overflow:auto;padding:16px';document.body.append(ui);
+function screen(title,list){open_=true;speed=0;ui.style.display='flex';ui.textContent='';const h=document.createElement('h2');h.textContent=title;ui.append(h);for(const [t,f] of list){const b=document.createElement('button');b.textContent=t;b.style.cssText='width:min(320px,85vw);text-align:center;padding:14px';b.onclick=f;ui.append(b)}}
+function close_(){open_=false;ui.style.display='none';speed=1;speeds();panel()}
+function main(){screen('⛏ Глубинный лагерь',[['▶ Играть',slots],['🎭 Скины',()=>skinsMenu(main)],['⚙ Настройки',()=>settings(main)]])}
+function slots(){const l=[];for(const n of [1,2,3]){const d=store('lg2_'+n);l.push([d?'Слот '+n+': день '+d.day+', людей '+d.men.length:'Слот '+n+': новая игра',()=>{slot=n;if(d)load(d);else clock=0;close_();save()}]);if(d)l.push(['🗑 Стереть слот '+n,()=>screen('Стереть слот '+n+'?',[['Да, стереть',()=>{store('lg2_'+n,null);slots()}],['Нет',slots]])])}screen('Выбери слот',[...l,['← Назад',main]])}
+function settings(back){const set=()=>{store('lg_opt',opt);DAY=opt.day;settings(back)};screen('Настройки',[['Полоски над головами: '+(opt.bars?'да':'нет'),()=>{opt.bars=!opt.bars;set()}],['Длина дня: '+opt.day/60000+' мин',()=>{const n=opt.day==300000?600000:opt.day==600000?180000:300000;clock=clock*n/DAY;opt.day=n;set()}],['Звук: '+(opt.mute?'нет':'да'),()=>{opt.mute=!opt.mute;set()}],['← Назад',back]])}
+function pause(){save();screen('Пауза',[['▶ Продолжить',close_],['🎭 Скины',()=>skinsMenu(pause)],['⚙ Настройки',()=>settings(pause)],['👥 Игра с другом',friend],...(test?[['🧪 Тестер',tester]]:[]),...(god?[['⚡ Гены поселенцев',genes]]:[]),['💾 Сохранить',()=>{save();close_();msg('Сохранено.')}],['🚪 Выйти в меню',()=>{save();slot=0;location.reload()}]])}
+const baseSpeeds=speeds;speeds=function(){baseSpeeds();btn('v','☰',false,pause)};
+const oldStep=step;step=function(dt){oldStep(dt);for(const m of men){if(m.dead)continue;m.food=Math.max(0,(m.food??100)-dt/DAY*(m.trait=='Малоежка'?20:60));if(m.trait=='Регенерация')m.hp=Math.min(100,m.hp+dt/400);if(m.food<50){const f=['feast','pie','stew','bread','pemmican','berries'].find(k=>inv[k]);if(f){inv[f]--;m.food=Math.min(100,m.food+({feast:100,pie:70,stew:60,bread:45,pemmican:40}[f]||25));m.hp=Math.min(100,m.hp+(f=='stew'?20:5))}}m.hungry=m.food<=0}};
+setInterval(()=>{if(!open_)save()},30000);onpagehide=()=>{if(!open_)save()};
+let tc=0;const prevStep=step;step=function(dt){const d0=day;prevStep(dt);for(const m of men)if(!m.dead&&m.hp<50&&inv.medkit){inv.medkit--;m.hp=100}
+if(day!=d0){const n=map.filter(c=>c.t=='farm').length;inv.berries+=Math.min(n*2,Math.max(0,cap()-used()))}
+tc+=dt;if(tc>1200){tc=0;map.forEach((c,i)=>{if(c.t=='turret'){const e=foes.find(e=>e.angry&&dist2(i,e.i)<=6);if(e){e.hp-=15;bits.push({x:(e.i%W+.5)*S,y:((e.i/W|0)+.5)*S,vx:0,vy:-.1,life:350,col:'#ffe27a'})}}else if(c.t=='medpost')for(const m of men)if(dist2(i,m.i)<=2)m.hp=Math.min(100,m.hp+4)})}};
+let peer=null,conn=null,shadow=null,mates=[],netT=0,code='',isHost=false;
+const snap=()=>shadow=map.map(c=>c.t);
+function lib(f){if(window.Peer)return f();const e=document.createElement('script');e.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';e.onload=f;e.onerror=()=>msg('Нет связи с сервисом. Проверь интернет.');document.head.append(e)}
+function friend(){if(conn&&conn.open)return screen('Друг подключён'+(code?' · код '+code:''),[['← Назад',pause]]);screen('Игра с другом',[['Создать комнату',()=>lib(create)],['Войти по коду',()=>lib(join)],['← Назад',pause]])}
+const fail=e=>{close_();msg(e.type=='peer-unavailable'?'Комната с таким кодом не найдена.':'Не удалось соединиться ('+e.type+').')};
+function create(){peer?.destroy();isHost=true;code=String(10000+Math.random()*90000|0);peer=new Peer('glub-lager-'+code);peer.on('error',fail);peer.on('open',()=>screen('Код комнаты: '+code,[['Продолжить и ждать друга',close_]]));peer.on('connection',c=>{if(conn&&conn.open)return c.close();hook(c)})}
+function join(){const k=prompt('Код комнаты (5 цифр)');if(!k)return;peer?.destroy();isHost=false;code='';msg('Подключаюсь…');close_();peer=new Peer();peer.on('error',fail);peer.on('open',()=>hook(peer.connect('glub-lager-'+k.trim(),{reliable:true})))}
+function hook(c){conn=c;c.on('open',()=>{if(isHost){snap();c.send({map:shadow.join()})}msg('Друг подключён!')});c.on('data',recv);c.on('close',()=>{mates=[];shadow=null;msg('Друг отключился.')})}
+function put(i,t){map[i]={t};if(shadow)shadow[i]=t;if(t=='shaft'){link[i]=i+D*W;link[i+D*W]=i;speeds()}}
+function recv(d){if(d.map){d.map.split(',').forEach((t,i)=>map[i]={t});for(const k in link)delete link[k];map.forEach((c,i)=>{if(c.t=='shaft'){link[i]=i+D*W;link[i+D*W]=i}});snap();tasks.length=0;for(const m of men){m.job=null;m.path=[];m.foe=null}foes=[];move();speeds()}
+if(d.cells)for(const [i,t] of d.cells)put(i,t);if(d.men)mates=d.men}
+function move(){const dx=30;if(!men[0].away){for(const m of men){m.i+=dx;m.f=null;m.k=1}men[0].away=true;for(const i of Object.keys(items).map(Number))if(Math.hypot(i%W-C,(i/W|0)-C)<7){items[i+dx]=items[i];delete items[i]}
+for(let v=-3;v<4;v++)for(let u=-3;u<4;u++){const i=at(C+dx+u,C+v);if(!(map[i].t in BUILD))map[i]={t:'grass'}}}look(men[0].i)}
+function sync(){if(!conn||!conn.open||!shadow)return;const cells=[];map.forEach((c,i)=>{if(c.t!==shadow[i]){cells.push([i,c.t]);shadow[i]=c.t}});conn.send({cells,men:men.map(m=>[m.i,m.shirt,m.hair,m.skin])})}
+setInterval(sync,300);
+const soloDraw=draw;draw=function(){soloDraw();for(const [i,shirt,hair,skin] of mates){const a=(i%W)*S-cam.x,b=(i/W|0)*S-cam.y,p=(c,u,v,w,h)=>{x.fillStyle=c;x.fillRect(a+u*4,b+v*4,w*4,h*4)};p('#17131d',2.75,.5,4.5,7);p('#3a2a22',3,7,1,2);p('#3a2a22',6,7,1,2);p(shirt,3,4,4,3);p(skin,3,1.25,4,2.75);p(hair,2.75,.75,4.5,1.25);p('#17131d',4.9,2.4,.4,.6);p('#17131d',6.4,2.4,.4,.6);p('#4aa3ff',4,-1,2,1)}};
+let ac=null;const heard={};
+function tone(f,d,type='sine',vol=.08,to=f,at=0){if(!ac||opt.mute)return;if(type!='sine')type='triangle';const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(60,to),t+d);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,f,vol=.15){const p=250+f/8;tone(p,.09,'sine',Math.min(.12,vol*.6),p*2)}
+const once=(k,ms)=>{const t=performance.now();if(t-(heard[k]||0)<ms)return false;heard[k]=t;return true};
+function itemSound(k){if(!once('item',120))return;let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))%997;const f=220+h%600;
+if(/wood|fiber|cloth|bandage/.test(k))noise(.12,900+h);else if(/stone|coal|ore|sulfur/.test(k))noise(.14,500+h,.25);
+else if(/ingot|steel|iron|gold|silver|titan|plate|part|comp|chip|plasteel/.test(k)){tone(f*3,.25,'triangle');tone(f*4.5,.18,'sine',.05)}
+else{tone(f,.09,'triangle');tone(f*1.5,.14,'triangle',.08,f*1.5,.08)}}
+function shot(w){if(!once('shot',70))return;if(/bow/.test(w))tone(600,.15,'triangle',.12,150);else if(w=='plasma')tone(1400,.25,'sawtooth',.08,120);else if(w=='flamer')noise(.35,1200,.2);else if(w=='rpg')noise(.6,300,.5);else if(RANGE[w]){noise(.12,w=='shotgun'||w=='sniper'||w=='musket'?1200:3000,.3);tone(160,.08,'square',.1,50)}else{noise(.06,4000,.12);tone(/club|mace/.test(w)?120:800,.1,'square',.07,90)}}
+const gear=()=>men.map(m=>[m.weapon,m.wear,m.tool,m.axe,m.ham].join());
+let was={...inv},wore=gear(),fc=foes.length;
+const quiet=step;step=function(dt){quiet(dt);
+for(const k in inv){if(inv[k]>(was[k]||0))itemSound(k);else if(inv[k]<was[k]&&/bread|stew|berries/.test(k)&&once('eat',300))[0,.1,.2].forEach(a=>tone(180,.06,'sawtooth',.05,90,a))}was={...inv};
+const g=gear();g.forEach((v,i)=>{if(wore[i]!==undefined&&v!=wore[i]&&once('gear',200)){noise(.1,2500);tone(500,.12,'triangle',.08,900,.08)}});wore=g;
+for(const m of men){const j=m.job;if(j&&m.k==1&&!m.path.length&&once('work',380)){const t=map[j.i]?.t;if(t=='tree'){noise(.07,1500,.25);tone(140,.07)}else if(t=='bush')noise(.1,3500,.08);else if(j.type=='mine'){noise(.05,5000,.15);tone(1100,.05,'square',.04,700)}else tone(230,.07,'square',.08,110)}}
+if(foes.length>fc)[0,.25,.5].forEach(a=>tone(196,.22,'sawtooth',.09,196,a));fc=foes.length};
+onpointerdown=e=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac??=new A();ac.resume();if(e.target.tagName=='BUTTON')tone(660,.05,'square',.04,500)};
+function dark(){const f=(clock%DAY)/DAY;return f<.05?1-f/.05:f<.55?0:f<.65?(f-.55)*10:1}
+const lit=draw;draw=function(){lit();const n=dark();if(!n)return;x.fillStyle='rgba(12,14,52,'+.6*n+')';x.fillRect(0,0,VW,VH);
+x.globalCompositeOperation='lighter';for(let v=Math.max(0,(cam.y/S|0)-2);v<(cam.y+VH)/S+2;v++)for(let u=Math.max(0,(cam.x/S|0)-2);u<Math.min(W,(cam.x+VW)/S+2);u++){const t=map[v*W+u]?.t;if(t!='fire'&&t!='furnace')continue;const a=(u+.5)*S-cam.x,b=(v+.5)*S-cam.y,g=x.createRadialGradient(a,b,4,a,b,110);if(!g)continue;g.addColorStop(0,'rgba(255,160,60,'+.35*n+')');g.addColorStop(1,'rgba(255,160,60,0)');x.fillStyle=g;x.fillRect(a-110,b-110,220,220)}
+x.globalCompositeOperation='source-over';x.fillStyle='#fff';x.fillText((n>.3?'🌙 Ночь ':'☀ День ')+day,10,16)};
+const HARD={tree:1800,bush:900,stone:2400,coal:2800,copper:3200,tin:3200,sulfur:3000,iron:4200,silver:4800,gold:5200,titan:6500,diamond:8000};
+for(const [k,v] of [['gold',3],['titan',4]])if(k in NEED)NEED[k]=v;
+function need(m,j){if(test)return 200;if(j.type in BUILD)return 1600;if(j.type!='mine')return TIME[j.type];const t=map[j.i].t,h=HARD[t]||2000;const slow=1+4*Math.max(0,(NEED[t]||0)-m.tool);return slow*(t=='tree'&&m.axe?h/(1+m.axe*.5):h)}
+let cat='Инструменты',held=null;const CATS=['Инструменты','Оружие','Одежда','Еда','Материалы'];
+function catOf(r){if(r.eq=='weapon'||r.out=='ammo')return'Оружие';if(r.eq=='wear')return'Одежда';if(r.eq||r.out in EX)return'Инструменты';if(['stew','bread','pemmican','pie','feast','bandage','medkit'].includes(r.out))return'Еда';return'Материалы'}
+function done(){tab='';mode='mine';panel();speeds()}
+const basePanel=panel;panel=function(){const stop=['Крафт','Склад','Стройка'].includes(tab);if(stop){if(held===null)held=speed||1;speed=0}else if(held!==null){speed=held;held=null;speeds()}basePanel()};
+let wt=0;const dry=step;step=function(dt){dry(dt);wt+=dt;if(wt<1000)return;wt=0;
+const wells=[],n={barrel:0};for(let i=0;i<map.length;i++){const t=map[i].t;if(t=='well')wells.push(i);else if(t=='barrel')n.barrel++;else if(t=='spikes'||t=='beartrap'){const e=foes.find(e=>e.i==i);if(e){e.hp-=t=='spikes'?8:40;e.angry=true;if(t=='beartrap'){e.path=[];map[i]={t:'grass'}}}}}
+const max=5+inv.bucket*5+inv.flask*3+n.barrel*20;if(clock%20000<1000)inv.water=Math.min(max,inv.water+wells.length*2)};
+let dd=day;const grow=step;step=function(dt){grow(dt);if(day!=dd){dd=day;const f=map.filter(c=>c.t=='farm').length,w=Math.min(f,inv.water);inv.water-=w;inv.berries+=Math.max(0,Math.min(w*2+(inv.pitchfork?f:0),cap()-used()))}};
+const glow=draw;draw=function(){glow();const n=dark();if(!n)return;x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,170,70,'+.09*n+')';
+const lamp=(a,b,r)=>{x.beginPath();x.arc?.(a,b,r,0,7);x.fill()};if(inv.lantern)for(const m of men)lamp((m.i%W+.5)*S-cam.x,((m.i/W|0)+.5)*S-cam.y,70);
+for(let v=Math.max(0,cam.y/S|0);v<(cam.y+VH)/S+1;v++)for(let u=Math.max(0,cam.x/S|0);u<Math.min(W,(cam.x+VW)/S+1);u++)if(map[v*W+u]?.t=='torch')lamp((u+.5)*S-cam.x,(v+.5)*S-cam.y,80);x.globalCompositeOperation='source-over'};
+const bars=draw;draw=function(){bars();for(const m of men){const j=m.job;if(!j||j.type!='mine'||!m.hit||m.path.length)continue;const a=(j.i%W)*S-cam.x,b=(j.i/W|0)*S-cam.y,left=Math.max(0,1-m.hit/need(m,j));x.fillStyle='#000a';x.fillRect(a+8,b+1,24,4);x.fillStyle='#9fd0ff';x.fillRect(a+9,b+2,22*left,2)}};
+function genes(){screen('⚡ Кому дать ген?',[...men.map((m,n)=>[WHO[n]+': '+(m.trait||'Обычный'),()=>pickGene(n)]),['← Назад',pause]])}
+function pickGene(n){screen('Ген для: '+WHO[n],[...Object.keys(RAR).map(k=>[(k||'Обычный')+' · '+RAR[k][0],()=>{const m=men[n];m.trait=k;if(k=='Силач'||k=='Великан')m.str=10;if(k=='Гений')m.iq=10;save();genes()}]),['← Назад',genes]])}
+function tester(){screen('🧪 Тестер',[['Позвать разведчиков',()=>{close_();scouts()}],['Перемотать полдня',()=>{clock+=DAY/2;close_()}],['Вылечить и накормить',()=>{for(const m of men){m.hp=100;m.food=100;m.ko=0}close_()}],['Лучшие инструменты',()=>{for(const m of men){m.tool=4;m.axe=3;m.ham=1}close_()}],['← Назад',pause]])}
+const realSave=save;save=function(){if(!test)realSave()};
+const fill=()=>{if(test)for(const k in NAMES)inv[k]=999};
+const cheat=step;step=function(dt){fill();cheat(dt)};
+const realClose=close_;close_=function(){fill();if(god)for(const k in NAMES)inv[k]=Math.max(inv[k]||0,99);realClose()};
+let lastTap=0,streak=0,godShown=false,again=0;
+const realMain=main;main=function(){realMain();
+const f=document.createElement('canvas');f.width=f.height=80;f.style.cssText='position:fixed;left:14px;top:14px;width:80px;height:80px;transition:transform .12s;touch-action:manipulation;cursor:pointer';
+const g=f.getContext('2d'),p=(c,u,v,w,h)=>{g.fillStyle=c;g.fillRect(u*8,v*8,w*8,h*8)};
+const face=o=>{g.clearRect(0,0,80,80);p('#17131d',.5,.5,9,9);p('#e8b088',1,2,8,7);p('#a8432f',1,1,8,2);p('#a8432f',1,3,1,3);if(o){p('#17131d',2.5,4.5,2,.5);p('#17131d',5.5,4.5,2,.5);p('#7a2a2a',4,6.5,2,2)}else{p('#fff',2.5,4,2,1.5);p('#fff',5.5,4,2,1.5);p('#17131d',3.5,4,1,1.5);p('#17131d',6.5,4,1,1.5);p('#7a2a2a',3.5,7,3,.5)}p('#f08080',1.5,6,1,.7);p('#f08080',7.5,6,1,.7)};face();
+const say=document.createElement('div');say.style.cssText='position:fixed;left:104px;top:12px;font-weight:bold;font-size:20px;color:#fff';
+f.onclick=()=>{face(true);f.style.transform='scale(1.25,.7)';say.textContent='ahh..';tone(520,.35,'triangle',.12,300);setTimeout(()=>{f.style.transform='';face();say.textContent=''},350);
+const t=performance.now();streak=t-lastTap<600?streak+1:1;lastTap=t;clearTimeout(again);if(streak==2)test=!test;if(streak==4){godShown=true;test=!test}if(streak>=2)again=setTimeout(()=>{if(open_&&f.isConnected)main()},700)};
+ui.append(f,say);for(const [t,l,u] of [['⬅ жми!',102,42],['↖ жми!',92,88],['⬆ жми!',20,104]]){const h=document.createElement('div');h.textContent=t;h.style.cssText='position:fixed;left:'+l+'px;top:'+u+'px;color:#ffd25a;font-weight:bold;pointer-events:none';h.animate?.([{opacity:1},{opacity:.25},{opacity:1}],{duration:800,iterations:1/0});ui.append(h)}
+if(godShown){const b=document.createElement('button');b.textContent='⚡ Режим бога: '+(god?'вкл':'выкл');b.style.cssText='width:min(320px,85vw);text-align:center;padding:14px';b.onclick=()=>{god=!god;main()};ui.append(b)}if(test){const h=document.createElement('div');h.textContent='🧪 Режим тестера: прогресс не сохраняется';h.style.color='#ffd25a';ui.append(h)}};
+const gift=()=>{if(god)for(const k in NAMES)inv[k]=Math.max(inv[k]||0,999)};
+const godClose=close_;close_=function(){gift();godClose()};
+const G='#e3b04a',D0='#17131d',LW='#f4efe2';
+const LOOK={clothes:{c:'#d9d2c0',l:'#4a6590',d:[[LW,4.25,4,1.5,.5],['#8a7a60',4.9,4.5,.25,1.5],['#6b4a2c',3,6.5,4,.5]]},
+vatnik:{c:'#6f684f',l:'#3a3a30',h:'fur',hc:'#5a4632',d:[['#4f4a38',3,4.9,4,.25],['#4f4a38',3,5.8,4,.25],['#4f4a38',4.9,4,.25,3],[G,5.25,4.4,.4,.4],[G,5.25,5.4,.4,.4]]},
+overall:{c:'#2f6fb0',l:'#2f4a70',h:'hard',hc:'#f2c230',d:[['#d9d2c0',3,4,4,1],['#2f6fb0',3.5,4,.6,1.5],['#2f6fb0',5.9,4,.6,1.5],[G,3.6,5,.4,.4],[G,6,5,.4,.4],['#1c4470',4.25,5.75,1.5,.9]]},
+camo:{c:'#5f7a3a',l:'#4a5a2c',h:'cap',hc:'#4a5a2c',d:[['#3a2f1e',3.25,4.25,1.5,.9],['#a8a468',5.5,4.5,1.25,.75],['#3a2f1e',5,5.75,1.75,.75],['#a8a468',3.5,6,1,.5]]},
+army:{c:'#6a6a3c',l:'#4c4c2a',h:'helm',hc:'#565a34',d:[['#4c4c2a',3.25,4.5,1.5,1.25],['#4c4c2a',5.25,4.5,1.5,1.25],['#2b2d22',3,6.25,4,.5],[G,4.75,6.25,.5,.5],['#c33',2.25,4.5,.75,.5]]},
+armor:{c:'#3a3f4a',l:'#2b2e36',h:'helm',hc:'#4a505c',pad:'#6b7484',d:[['#6b7484',3.5,4.25,3,1.75],['#aab2c2',3.75,4.5,1,.4],[D0,3.5,6,3,.25]]},
+leather:{c:'#8a5530',l:'#3a2a1e',d:[['#5a3418',4.75,4,.5,3],[LW,4.25,4,1.5,.4],['#5a3418',3,6.25,4,.5],[G,4.75,6.25,.5,.5],['#b87a48',3.25,4.5,1,.3]]},
+fur:{c:'#b9a58a',l:'#5a4a3a',h:'fur',hc:'#8a7458',long:1,d:[['#efe6d4',3,3.9,4,1],['#efe6d4',4.6,4.5,.8,3.5],['#efe6d4',2.75,7.75,4.5,.75],['#6b4a2c',3,6,4,.4]]},
+chain:{c:'#9aa2ae',l:'#5a606c',h:'hood',hc:'#8a929e',d:[...[0,1,2,3,4,5].flatMap(n=>[['#5f6672',3.25+n*.65,4.5+(n%2)*.4,.3,.3],['#c9d0da',3.25+n*.65,5.5-(n%2)*.3,.3,.3]]),['#6b4a2c',3,6.25,4,.5]]},
+knight:{c:'#c5cbd6',l:'#7b8494',h:'full',hc:'#c5cbd6',pad:'#e8edf5',d:[['#eef2fa',3.5,4.25,1,2],['#7b8494',4.9,4,.25,3],[G,3,6.25,4,.4],['#c8323c',4.5,4.5,1,1.5],[G,4.75,4.75,.5,.5]]},
+scout:{c:'#3f6a4a',l:'#2a4030',h:'hood',hc:'#2f5238',d:[['#7a5a32',3.25,4,.6,.8],['#7a5a32',4,4.8,.6,.8],['#7a5a32',4.75,5.6,.6,.8],['#6b4a2c',3,6.3,4,.45],[G,5.75,6.3,.5,.45]]},
+hazmat:{c:'#e8d23a',l:'#b59f24',h:'mask',hc:'#e8d23a',d:[[D0,3,5.75,4,.4],[D0,4.9,4,.2,3],['#4a4d58',5.5,4.5,1,1]]},
+duster:{c:'#8a6a42',l:'#4a3a28',h:'wide',hc:'#5a4128',long:1,d:[['#c33',4,3.9,2,.8],['#d9d2c0',4.5,4.7,1,2.3],['#5a4128',3,6,4,.45],[G,4.75,6,.5,.45]]},
+flak:{c:'#5a6248',l:'#3a4030',h:'helm',hc:'#4a5238',d:[['#333a28',3.25,4,3.5,3],['#6f7858',3.5,5.5,.9,1],['#6f7858',4.6,5.5,.9,1],['#6f7858',5.7,5.5,.9,1],[D0,3.5,4.25,3,.25]]},
+marine:{c:'#4f7a5a',l:'#2a4a3a',h:'space',hc:'#4f7a5a',pad:'#6fa37c',d:[['#2a4a3a',3.5,4.5,3,1.75],['#7ef0f5',4.5,4.75,1,.75],[G,3,6.5,4,.3]]}};
+function hat(q,o){const c=o.hc;if(!o.h)return;if(o.h=='hood'){q(c,2.5,.25,5,1.5);q(c,2.5,1.5,1,2.75);q(c,6.75,1.5,.75,2.75);q('#0004',3,1.5,4,.3)}
+else if(o.h=='full'){q(c,2.75,.25,4.5,3.75);q(D0,4,2,3.25,.6);q('#fff8',3,.5,1,2);q('#c8323c',4,-.75,2,1)}
+else if(o.h=='space'){q(c,2.5,0,5,4.1);q('#17303a',3.75,1.5,3.5,1.75);q('#7ef0f5',4,1.75,2.75,.6);q('#fff8',2.9,.4,1.5,.5)}
+else if(o.h=='mask'){q(c,2.6,.25,4.8,3.9);q('#bfe8f0',4,1.75,3,1.25);q('#fff',4.25,1.9,.8,.4);q('#4a4d58',5,3,1.5,1)}
+else{q(c,2.75,.25,4.5,1.6);q('#fff3',3,.45,2,.4);if(o.h=='wide'){q(c,1.75,1.6,6.5,.55);q('#c9a15a',2.75,1.25,4.5,.35)}
+else if(o.h=='fur'){q('#d9c9aa',2.6,1.4,4.8,.7);q(c,2.4,1.75,1,1.75)}else if(o.h=='cap')q(c,6,1.5,2.25,.5);else if(o.h=='hard'){q('#c99a18',2.25,1.6,5.5,.45);q('#fff',5.5,.6,1,.6)}else{q(D0,2.75,1.75,4.5,.25);q(c,2.6,1.5,1,1)}}}
+function wearOn(p,k,up,run){const o=LOOK[k]||{c:WEAR[k][1],l:WEAR[k][2],d:[]},q=(c,u,v,w,h)=>p(c,u,v+up,w,h);
+q(o.c,3,4,4,o.long?4:3);q(o.c,2.25,4.25,.75,1.75);q('#fff3',3,4,1,2);q('#0004',6,4,1,o.long?4:3);if(!run&&!o.long){p(o.l,3,7,1,1.75);p(o.l,6,7,1,1.75)}
+for(const r of o.d)q(...r);if(o.pad){q(o.pad,2,3.9,1.5,1.1);q(o.pad,6.5,3.9,1.5,1.1);q('#fff8',2.2,4,.8,.3)}hat(q,o)}
+function paint(k){const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d'),R=(c,x0,y0,w,h)=>{g.fillStyle=c;g.fillRect(x0,y0,w,h)};
+g.fillStyle='#0005';for(const [,u,v,w,h] of SPR[k])g.fillRect(u*4+4,v*4+5,w*4+3,h*4+3);
+for(const [,u,v,w,h] of SPR[k])R(D0,u*4+2,v*4+2,w*4+4,h*4+4);
+for(const [c,u,v,w,h] of SPR[k]){const X=u*4+4,Y=v*4+4,A=w*4,B=h*4;R(c,X,Y,A,B);if(A>3&&B>3){R('#ffffff55',X,Y,A,1);R('#ffffff30',X,Y,1,B);R('#00000045',X,Y+B-2,A,2);R('#00000030',X+A-1,Y,1,B)}}
+URL_[k]=e.toDataURL?.()}
+for(const k in WEAR){const o=LOOK[k];if(!o)continue;const T=v=>(v-4)*1.7+3;
+SPR[k]=[[o.c,2.5,3,5,o.long?7:5.5],[o.c,1,3,2,4],[o.c,7,3,2,4],['#e8b088',1.25,7,1.5,1],['#e8b088',7.25,7,1.5,1],...o.d.filter(r=>r[2]<7).map(([c,u,v,w,h])=>[c,u,Math.max(3,T(v)),w,Math.min(h*1.6,9-Math.max(3,T(v)))]),...(o.pad?[[o.pad,1,2.5,2.5,1.75],[o.pad,6.5,2.5,2.5,1.75]]:[])];
+if(o.h)SPR[k].push([o.hc,3.5,0,3,2.25],[o.h=='space'||o.h=='mask'?'#7ef0f5':o.h=='full'?D0:'#fff6',4,1,2,.6])}
+for(const k in SPR)paint(k);
+const K0='#17131d',WD='#9a6a3a',WL='#c4915a',WS='#6b4526',STN='#8b8fa0',SL='#b9bdcc',SD='#5a5e6e';
+const ART={
+bed:p=>{p(K0,.75,1.5,8.5,8);p(WS,1,1.75,8,7.5);p('#f4efe2',1.5,2.25,7,2.25);p('#cfc8b8',1.5,4,7,.5);p('#b8433a',1.5,4.5,7,4.25);p('#d9655a',1.5,4.5,7,.75);p('#8a2c28',1.5,7.75,7,1);p('#e3b04a',1.5,5.75,7,.4);p(WL,1,1.75,8,.4)},
+chest:p=>{p(K0,.75,2.25,8.5,7);p(WD,1,2.5,8,6.5);p(WL,1,2.5,8,1.5);p(WS,1,4,8,.4);for(const u of [2,7.25]){p(SD,u,2.5,.75,6.5);p(SL,u,2.5,.75,.4)}p(K0,4,3.5,2,2);p('#f2c14e',4.25,3.75,1.5,1.5);p(K0,4.8,4.3,.4,.6)},
+bench:p=>{p(K0,.25,3.25,9.5,2.5);p(WL,.5,3.5,9,1);p(WD,.5,4.5,9,1);for(const u of [1,7.75]){p(K0,u,5.75,1.5,3.5);p(WS,u+.25,5.75,1,3.25)}p(WS,2.25,7,5.5,.6);p(K0,1.25,1.75,2.5,1.75);p(SL,1.5,2,2,.8);p(WD,2.25,2.8,.5,.7);p(SL,5,2.75,3.5,.5);p('#e0572f',7.75,2.5,1,1)},
+furnace:p=>{p(K0,.75,.75,8.5,8.75);p(STN,1,1,8,8.25);for(const [u,v] of [[1,1],[5,1],[3,3],[7,3]]){p(SL,u,v,2,.4);p(SD,u,v+1.6,2,.4)}p(K0,2.5,4.5,5,4.25);p('#e0572f',3,6,4,2.5);p('#f6a23c',3.5,6.5,3,2);p('#ffe27a',4.25,7.25,1.5,1.25);p(SD,6.5,0,1.5,1)},
+barrel:p=>{p(K0,2,.75,6,9);p(WD,2.25,1,5.5,8.5);p(K0,1.5,2.5,7,5);p(WD,1.75,2.5,6.5,5);p(WL,3,1,1,8.5);p(WS,6.5,1,1,8.5);for(const v of [2.25,7]){p(SD,1.75,v,6.5,.75);p(SL,1.75,v,6.5,.25)}p('#4aa3ff',3,1,4,.75)},
+well:p=>{p(K0,.75,5.25,8.5,4.25);p(STN,1,5.5,8,3.75);for(const u of [1,3.75,6.5]){p(SL,u,6.25,2.25,.4);p(SD,u,8,2.25,.4)}p('#2a5a8a',2,5.5,6,1.25);p('#7ec4ff',2.75,5.75,2,.4);for(const u of [1.5,7.75]){p(K0,u,1.75,1,3.75);p(WD,u+.25,2,.5,3.5)}p(K0,.25,.25,9.5,2.25);p('#b8503a',.5,.5,9,1.75);p('#d9735a',.5,.5,9,.5);p(SL,4.75,2.25,.3,2);p(WD,4.25,4,1.25,1.25)},
+torch:p=>{p('#0004',3.5,8.75,3,.75);p(K0,4.25,3.75,1.5,5.5);p(WD,4.5,4,1,5);p(SD,4,3.75,2,.75);p('#e0572f',3.5,1.5,3,2.5);p('#f6a23c',4,.75,2,3);p('#ffe27a',4.5,2,1,1.5)}};
+const oldB=drawB;drawB=function(t,p){if(!(t in BUILD))return oldB(t,p);if(/^([df]_|shaft|spikes|beartrap|farm)/.test(t))return oldB(t,p);p('#0004',1,8.75,8.5,1);if(ART[t])return ART[t](p);
+const q=[];oldB(t,(...r)=>q.push(r));for(const [c,u,v,w,h] of q)if(c.length!=5&&c.length!=9)p(K0,u-.25,v-.25,w+.5,h+.5);for(const [c,u,v,w,h] of q){p(c,u,v,w,h);if(w>=1&&h>=1){p('#ffffff40',u,v,w,.25);p('#00000040',u,v+h-.4,w,.4)}}};
+for(const k in BUILD){const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d');drawB(k,(c,u,v,w,h)=>{g.fillStyle=c;g.fillRect(4+u*4,4+v*4,w*4,h*4)});URL_[k]=e.toDataURL?.()}
+const METERS={pike:2.6,halberd:2.2,spear:2,greatsword:1.6,longbow:1.8,musket:1.4,sniper:1.3,rpg:1.3,rifle:1.1,plasma:1.1,minigun:1.2,mgun:1.2,flamer:1.1,shotgun:1,carbine:1,sword:1,katana:1,sabre:1,bow:1.2,crossbow:.9,mace:.8,club:.9,smg:.6,uzi:.5,autopistol:.4,pistol:.35,revolver:.35,knife:.35,
+pickw:.9,picks:.9,picki:.9,picksteel:.9,axe:.8,axei:.8,axest:.8,hammer:.7,sickle:.5,saw:.7,chisel:.3,shears:.3,pitchfork:1.6,bucket:.45,flask:.35,lantern:.4,bed:1.9,wood:1,stone:.6};
+function sizeOf(k){return Math.max(.3,(METERS[k]||(k in WEAR?.9:.5))/1.9)}
+const BSIZE={tree:1.3,bush:.9,bed:1.15,chest:.75,barrel:.8,bench:.95,furnace:1.15,well:1.2,torch:1,sandbag:.8};
+const unit=drawB;drawB=function(t,p){const z=BSIZE[t];if(!z||z==1)return unit(t,p);unit(t,(c,u,v,w,h)=>p(c,5+(u-5)*z,9.5+(v-9.5)*z,w*z,h*z))};
+const INK='#17131d',IV='#f1e9d6',SH2='#c6bb9e';
+function box(p,c,u,v,w,h){p(INK,u-.25,v-.25,w+.5,h+.5);p(c,u,v,w,h);p('#fff4',u,v,w,.3);p('#0003',u+w-.7,v,.7,h)}
+function piece(top){return(p,up,s)=>{const q=(c,u,v,w,h)=>box(p,c,u,v+up,w,h);box(p,SH2,2,8,6,1.25);q(IV,2.75,7.25,4.5,.75);q(IV,3.75,4.5,2.5,2.75);q(SH2,3,4,4,.6);const d=(k,u,v,w,h)=>p(k,u,v+up,w,h);d('#e3b04a',2,8.55,6,.35);d('#e3b04a',3,4.35,4,.25);d('#fff9',4,4.8,.5,2.3);d('#0002',5.6,4.8,.7,2.4);d('#c8323c',4.7,8.75,.6,.4);top(q)}}
+function drawHeld(m,a,b,up,work,dir,st,p){const q=m._q;if(q>=0){const A=q<.55?.5-2.7*(q/.55):q<.75?-2.2+2.9*(q-.55)/.2:.7-.2*(q-.75)/.25,C=/^(sm|zarya)/.test(m.costume)?'#8b8599':/^(pawn|rook|horse|bishop|queen|king)$/.test(m.costume)?'#f1e9d6':m.costume?'#e8b088':m.skin;
+const o=ARMS[m.costume],mar=o&&o.m,v=men.indexOf(m)&3,own=!m.costume,
+hand=own?m.skin:o?o.h||['#f0c29a','#e0a878','#a86f48','#f6d2b4'][v]:'#f1e9d6',sl=own?(m.wear&&WEAR[m.wear]?WEAR[m.wear][1]:m.shirt):o?o.c:'#f1e9d6',W2=own?4:8,L=own?8:12;
+x.save();x.translate(a+20+dir*(mar?13:own?7:11),b+(mar?16:own?19:21)+up*4);x.scale(dir,1);x.rotate(A);const r=(c,u,v,w,h)=>{x.fillStyle=c;x.fillRect(u,v,w,h)},round=(c,u,v,w,h)=>{r('#17131d',u,v-2,w,h+4);r('#17131d',u-2,v,w+4,h);r(c,u,v,w,h)};
+round(sl,0,-W2/2,L,W2);if(mar)r('#8b8599',L-4,-W2/2,3,W2);
+if(m.tool){r('#8a5a30',L+1,-18,4,22);r(['','#d0a060','#b9b6c4','#eef','#8fd0f0'][m.tool],L-6,-22,18,5)}else if(m.weapon&&!work)for(const [c,u,v,w,h] of SPR[m.weapon])r(c,L+2+(u-5)*3,(v-7)*3,w*3,h*3);
+round(hand,L,-W2/2+1,own?4:6,W2-2);x.restore();return}const sw=st==1?3:st==3?-3:0;
+if(!work&&m.weapon){for(const o_ of [1,0])for(const [col,u,v,w,h] of SPR[m.weapon]){const f=4*sizeOf(m.weapon),X=34+(u-5)*f;const e_=o_*1.5;x.fillStyle=o_?'#17131d':col;x.fillRect(a+(dir<0?40-X-w*f:X)-e_,b+29+(v-7)*f+up*4+sw-e_,w*f+e_*2,h*f+e_*2)}}else if(m.tool){const q=work?(m.hit%800)/800:0,ang=!work?-.5:q<.55?.4-1.9*(q/.55):q<.75?-1.5+3.2*((q-.55)/.2)**2:1.7-1.3*((q-.75)/.25);
+x.save();x.translate(a+(dir<0?12:28),b+(22+up*4));x.scale(dir,1);x.rotate(ang);x.fillStyle='#8a5a30';x.fillRect(-2,-18,4,20);
+if(m.tool){x.fillStyle=['','#d0a060','#b9b6c4','#eef','#8fd0f0'][m.tool];x.fillRect(-9,-21,18,4);x.fillRect(-11,-18,4,4);x.fillRect(7,-18,4,4)}x.restore()}
+if(!work&&m.weapon||m.tool)p(m.costume?'#2b2d35':m.skin,7,6.6+up+sw/4,1.1,1)}
+let faceVar=0,swinging=false;const ARMS={};
+function man(c,legs,head){return(p,up,s)=>{const L=s==1?-1:0,Rl=s==3?-1:0,sw=s==1?.7:s==3?-.7:0;box(p,legs,3+(s==1?-.6:0),7+L,1.25,2);box(p,legs,5.75+(s==3?.6:0),7+Rl,1.25,2);const q=(k,u,v,w,h)=>box(p,k,u,v+up,w,h);q(c,3,4,4,3);q(c,2,4.25+sw,1,2);q(c,7,4.25-sw,1,2);
+p('#1b1a22',3+(s==1?-.6:0),8.3+L,1.5,.7);p('#1b1a22',5.75+(s==3?.6:0),8.3+Rl,1.5,.7);
+const d=(k,u,v,w,h)=>p(k,u,v+up,w,h);d('#fff3',3.2,4.2,1.4,1);d('#0003',5.8,4.2,1,2.6);d('#3a2a1a',3,6.2,4,.6);d('#f2c14e',4.6,6.15,.8,.7);d('#2b2d35',2,5.6+sw,1,.8);d('#2b2d35',7,5.6-sw,1,.8);d('#0004',3.25,3.9,3.5,.35);
+head(q,(k,u,v,w,h)=>p(k,u,v+up,w,h))}}
+const face=(q,r)=>{q('#e8b088',3.25,1.5,3.5,2.5);r(INK,4.5,2.4,.5,.6);r(INK,6,2.4,.5,.6)};
+const SKINS={pawn:['♟ Пешка',piece(q=>{q(IV,3.5,1.5,3,2.5)})],
+rook:['♜ Ладья',piece(q=>{q(IV,2.75,2,4.5,2);for(const u of [2.75,4.5,6.25])q(IV,u,1,1,1)})],
+horse:['♞ Конь',piece(q=>{q(IV,3.5,1,3,3);q(IV,5.5,1.75,3,1.5);q(IV,3.75,0,.8,1);q(INK,5.5,1.75,.4,.4);q(SH2,3,1,.7,3)})],
+bishop:['♝ Слон',piece(q=>{q(IV,3.5,1.75,3,2.25);q(IV,4,.75,2,1);q(IV,4.6,0,.8,.6);q(INK,5.25,1.5,.3,1.5)})],
+queen:['♛ Ферзь',piece(q=>{q(IV,3.5,2,3,2);q(IV,3,1.25,4,.75);for(const u of [3,4.6,6.25])q('#e3b04a',u,.25,.75,1)})],
+king:['♚ Король',piece(q=>{q(IV,3.25,1.75,3.5,2.25);q('#e3b04a',3.25,1.25,3.5,.6);q('#e3b04a',4.6,-.5,.8,1.75);q('#e3b04a',4,0,2,.6)})],
+astro:['🚀 Астронавт',man('#e8ecf2','#b9c0cc',(q,r)=>{q('#e8ecf2',2.5,.5,5,3.5);q('#1f3a5a',3.75,1.25,3.25,2);r('#8fd0f0',4,1.5,1.25,.5);r('#e0572f',3.5,5,1,.75)})],
+knight:['🛡 Рыцарь',man('#aab2c2','#6b7484',(q,r)=>{q('#c5cbd6',3,1,4,3);r(INK,4,2.25,3,.5);q('#c8323c',4,0,2,.8);r('#e3b04a',4.75,4,.5,3)})],
+ninja:['🥷 Ниндзя',man('#2b2d35','#1d1f26',(q,r)=>{q('#2b2d35',3,1,4,3);r('#e8b088',3.75,2,3,.9);r(INK,4.5,2.2,.5,.5);r(INK,6,2.2,.5,.5);r('#c8323c',3,6,4,.6)})],
+pirate:['🏴 Пират',man('#a8332f','#3a2a22',(q,r)=>{face(q,r);q(INK,2.25,.75,5.5,1);q(INK,3.25,0,3.5,1);r(IV,4.6,.4,.8,.8);r(INK,5.75,2.1,1.1,1)})],
+wizard:['🧙 Волшебник',man('#5a3f9a','#3f2c70',(q,r)=>{face(q,r);q('#d8d8e0',3.75,3.25,2.5,2);q('#5a3f9a',2.25,1,5.5,.6);q('#5a3f9a',3.5,-.25,3,1.25);q('#5a3f9a',4.25,-1.25,1.5,1);r('#ffd25a',4.5,0,.8,.8)})],
+frost:['🎅 Дед Мороз',man('#c8323c','#8a2228',(q,r)=>{face(q,r);q('#c8323c',3,.25,4,1.25);q(IV,2.75,1.25,4.5,.6);q(IV,3.5,3.25,3,2.25);r(IV,4.6,4,.8,3)})]};
+function steveSkin(p,up,st){
+const q=(c,u,v,w,h)=>p(c,u,v+up,w,h);
+// Ноги и ботинки
+q('#34343b',3,8,1.7,1.7);q('#34343b',5.3,8,1.7,1.7);
+q('#303b9b',3,6.2,1.7,2);q('#303b9b',5.3,6.2,1.7,2);
+q('#292d35',3,9.3,1.7,.7);q('#292d35',5.3,9.3,1.7,.7);
+// Голова, волосы и лицо
+q('#a96f50',2.7,1.25,4.6,3.2);q('#d99a78',3.5,1.6,3,2.4);
+q('#4b2b18',2.7,.4,4.6,1.3);q('#4b2b18',2.7,1.1,1,1.5);q('#4b2b18',6.3,1.1,1,1.5);
+q('#fff',3.25,2.25,1.2,.65);q('#fff',5.55,2.25,1.2,.65);
+q('#3336a0',3.85,2.25,.6,.65);q('#3336a0',5.55,2.25,.6,.65);
+q('#74452f',4.4,3,1.2,.75);q('#4b2b18',3.7,3.7,2.6,.65);
+// Бирюзовая футболка
+q('#079da5',2.4,4.4,5.2,2.5);q('#08b5bd',3.1,4.4,3.8,2.2);q('#087e87',4.6,4.4,.8,2.5);
+// Руки: во время удара правая рука выдвигается вперёд и возвращается
+const pulse=swinging?(Math.sin(performance.now()/65)>0?1:0):0;
+q('#b97959',1.3,4.55,1.2,2.5);q('#d49370',1.3,5.1,1.2,1.7);
+if(swinging){q('#b97959',6.8,4.6,.9,1.1);q('#d49370',7.35+pulse*.9,4.35-pulse*.25,1.6,.9);q('#a96f50',8.45+pulse*.9,4.35-pulse*.25,.5,.9)}
+else{q('#b97959',7.5,4.55,1.2,2.5);q('#d49370',7.5,5.1,1.2,1.7)}
+}
+SKINS.steve=['🧑 Стив (10×10)',steveSkin];
+const skinPanel=panel;panel=function(){skinPanel();if(tab!='Скины')return;const who=sel||men;btn('p','Свой вид',false,()=>{for(const m of sel||men)delete m.costume;panel()});for(const k in SKINS)btn('p',SKINS[k][0],who.every(m=>m.costume==k),()=>{for(const m of sel||men)m.costume=k;save();msg('Скин надет.');panel()})};
+const fall=draw;draw=function(){const t=performance.now();if(Object.values(items).some(i=>t-i.born<700))bgT=-999;fall()};
+SKINS.zarya=['🌅 Капитан Заря',man('#eef0f4','#e8782a',(q,r)=>{q('#e8782a',2.25,-.25,5.5,4.25);r('#17405a',3.25,.6,4,2.75);r('#9fe0ff',3.6,.9,1.5,.7);r('#e8782a',3,5.5,4,.6);q('#e8782a',1.25,3.75,2,1);r('#fff3a0',1.5,3.9,1,.6);q('#8a5a30',8.5,1,.5,6.5);r('#c5cbd6',8.25,-.25,1,1.5)})];
+let wasNight=false;
+function crystals(){const from=(men.find(m=>m.i<W*W)||{i:at(C,C)}).i,seen=new Set([from]),q=[from];for(let h=0;h<q.length&&h<700;h++)for(const j of nb(q[h]))if(j<W*W&&walk(j)&&!seen.has(j)){seen.add(j);q.push(j)}
+if(q.length<30)return;const at0=q.slice(-12);for(let n=0;n<2;n++){const i=at0[Math.random()*at0.length|0];foes.push({gem:true,angry:true,i,f:i,k:1,path:[],home:i,col:'#5fe0e8',w:'sapphire',hp:40,back:false,wait:0})}msg('Ночь: из темноты вышли кристальники!')}
+const night=step;step=function(dt){const n=dark()>=1;if(n&&!wasNight)crystals();wasNight=n;if(!n&&(clock%DAY)/DAY<.5)foes=foes.filter(e=>!e.gem);
+for(const e of foes)if(e.gem){e.wait=0;if(e.k==1&&!e.path.length){const m=men.find(m=>!m.ko);if(m)e.path=(route(e.i,m.i)||[]).slice(0,4)}}night(dt)};
+const gems=draw;draw=function(){gems();for(const e of foes){if(!e.gem)continue;const f=e.k<1?e.f:e.i,a=(f%W+(e.i%W-f%W)*e.k)*S-cam.x+(e.ox||0),b=((f/W|0)+((e.i/W|0)-(f/W|0))*e.k)*S-cam.y+(e.oy||0),up=(clock/250|0)%2?-.3:0,p=(c,u,v,w,h)=>box((c,u,v,w,h)=>{x.fillStyle=c;x.fillRect(a+u*4,b+v*4,w*4,h*4)},c,u,v+up,w,h);
+p('#2a8f9c',3,7,1.5,2);p('#2a8f9c',5.5,7,1.5,2);p('#5fe0e8',2.75,3.5,4.5,3.5);p('#bff8fa',3.5,1.25,3,2.25);p('#8ff0f4',1,3,1.25,3.5);p('#8ff0f4',7.75,3,1.25,3.5);p('#bff8fa',4.5,-.25,1,1.5);p('#fff',4.25,2,.6,.6);p('#fff',5.5,2,.6,.6);p('#e8ffff',4.5,4.5,1,1.25);x.fillStyle='#300';x.fillRect(a+8,b-8,24,2);x.fillStyle='#6f4';x.fillRect(a+8,b-8,24*e.hp/40,2)}};
+for(const [k,n,A,B] of [['sm1','🛡 Десант «Буран»','#dfe6ee','#2f8f9c'],['sm2','🛡 Десант «Гранит»','#6d7380','#e08a2a'],['sm3','🛡 Десант «Полоз»','#5b3f7a','#9fdc4a'],['sm4','🛡 Десант «Уголь»','#2c2e36','#d8d2c0']])
+SKINS[k]=[n,man(A,B,(q,r)=>{q('#3a3d48',1,1.5,1.5,3);q('#3a3d48',7.5,1.5,1.5,3);q(A,2.75,0,4.5,4);r(B,4.5,0,1,1.25);r('#17131d',3.25,1.5,3.5,1.25);r('#ff4a3a',3.75,1.75,1,.6);r('#ff4a3a',5.5,1.75,1,.6);r('#8b8599',4.25,3,1.5,.8);
+q(A,.25,3.25,3,2.5);q(A,6.75,3.25,3,2.5);r(B,.25,3.25,3,.6);r(B,6.75,3.25,3,.6);r(B,4,4.75,2,1.5);q('#2b2d35',5,6,5,1.5);r('#6b7080',9,6.25,1.5,.6);r(B,6,6,1,.6);q(A,2.5,8,2,1.5);q(A,5.75,8,2,1.5)})];
+function skinArt(g,k,X,Y,z){SKINS[k][1]((c,u,v,w,h)=>{g.fillStyle=c;g.fillRect(X+u*z,Y+v*z,w*z,h*z)},0,0)}
+function skinsMenu(back){const pick=k=>{for(const m of sel||men){if(k)m.costume=k;else delete m.costume}if(slot)save();else opt.skin=k||'';skinsMenu(back)};
+screen('🎭 Скины',[['Свой вид',()=>pick()],...Object.keys(SKINS).map(k=>[SKINS[k][0]+((sel||men).every(m=>m.costume==k)?' ✔':''),()=>pick(k)]),['← Назад',back]]);
+const bs=ui.querySelectorAll('button');Object.keys(SKINS).forEach((k,i)=>{const e=document.createElement('canvas');e.width=e.height=56;skinArt(e.getContext('2d'),k,8,14,4);e.style.cssText='position:static;width:52px;height:52px;vertical-align:middle;margin-right:10px;image-rendering:pixelated;background:#0006;border-radius:8px';bs[i+1].prepend(e)})}
+const shut=close_;close_=function(){shut();if(opt.skin&&SKINS[opt.skin]){for(const m of men)m.costume=opt.skin;delete opt.skin}};
+{const e=document.createElement('canvas');e.width=108;e.height=192;const g=e.getContext('2d'),r=(c,u,v,w,h)=>{g.fillStyle=c;g.fillRect(u,v,w,h)};
+['#15122b','#211a40','#342555','#57305f','#8a3f5c','#c4604e','#e8924f'].forEach((c,i)=>r(c,0,i*16,108,17));
+for(let i=0;i<60;i++)r(i%7?'#fff8':'#fff',i*47%108,i*29%70,1,1);
+r('#f4ecc8',78,20,12,16);r('#f4ecc8',76,22,16,12);r('#d8cfa8',80,25,3,3);r('#d8cfa8',85,31,2,2);
+for(let u=0;u<108;u++){const a=92+Math.abs((u%44)-22)*1.2|0,b=108+Math.abs(((u+19)%34)-17)|0;r('#3d2a52',u,a,1,192);r('#2a2240',u,b,1,192)}
+r('#2f4a32',0,132,108,60);for(let i=0;i<150;i++)r(i%2?'#3f6340':'#263d2a',i*37%108,134+i*53%58,2,1);
+for(const [u,v] of [[2,112],[16,120],[88,110],[97,124],[76,118]]){r('#4a3020',u+4,v+16,3,7);for(let n=0;n<5;n++)r(n%2?'#1f4a2e':'#2c6238',u+4-n,v+n*4,3+n*2,5)}
+r('#5a5468',34,114,34,22);r('#777084',38,110,26,5);r('#6b4a2c',42,118,18,18);r('#0d0b14',45,121,12,15);r('#e8b84a',50,123,2,3);
+for(const [u,v,c] of [[36,118,'#5fe0e8'],[62,128,'#e8782a'],[64,115,'#b45cff']])r(c,u,v,3,3);
+r('#8a5348',52,160,9,3);r('#f6a23c',53,152,7,8);r('#ffe27a',55,155,3,5);r('#e8552a',55,149,2,3);
+['sm1','sm2','sm3'].forEach((k,i)=>skinArt(g,k,[24,66,86][i],[146,146,162][i],2.2));
+ui.style.background='linear-gradient(#0002,#0007),url('+e.toDataURL()+') center/cover';ui.style.imageRendering='pixelated';ui.style.justifyContent='safe center';ui.style.textShadow='0 2px 4px #000';if(open_)main()}
+{const G='#f2c14e',K='#17131d',cape=(c,c2)=>d=>{d(K,1.5,3.75,7,5);d(c,1.75,4,6.5,4.5);d(c2,2.5,4.5,.5,4);d(c2,7,4.5,.5,4);d(G,1.75,8.2,6.5,.3)},
+pack=c=>d=>{d(K,.75,1.5,2,4);d(c,1,1.75,1.5,3.5);d(K,7.25,1.5,2,4);d(c,7.5,1.75,1.5,3.5);for(const u of [1.3,7.8]){d('#555',u,.5,.9,1.3);d('#ff9a3a',u+.2,.2,.5,.4)}};
+const ART={
+queen:[null,d=>{for(const u of [3.2,4.8,6.45])d('#ff4a6a',u,.35,.35,.35);d('#4aa3ff',4.6,1.45,.8,.45)}],
+king:[cape('#a8233a','#7a1628'),d=>{d('#ff4a6a',4.7,1.3,.6,.45);d('#fff',4.75,0,.3,.3);d('#4aa3ff',3.5,1.35,.45,.4);d('#4aa3ff',6,1.35,.45,.4)}],
+rook:[null,d=>{for(const v of [2.9,3.6])d('#0003',2.75,v,4.5,.2);d(K,4.5,2.4,1,1.6)}],
+horse:[null,d=>{for(let v=1.2;v<4;v+=.7)d('#8a7a60',2.6,v,.7,.4);d(G,5.5,3,3,.3);d('#fff',5.6,1.8,.2,.2)}],
+bishop:[null,d=>{d(G,3.5,3.4,3,.35);d('#c8323c',4.55,2.2,.6,1)}],
+pawn:[null,d=>{d('#fff9',4,2,.8,.6);d('#0002',5.7,1.8,.6,2)}],
+astro:[pack('#8b93a8'),d=>{d('#fff',5.8,1.5,.5,.4);d('#4aa3ff',5,5.1,.6,.6);d('#6dff4a',5.8,5.1,.5,.6);d('#e0572f',2,4.6,1,.35);d('#e0572f',7,4.6,1,.35);d('#666',3,3.9,4,.4)}],
+knight:[cape('#8f1f2c','#6a1420'),d=>{d('#fff8',3.4,1.3,.5,2.2);for(const u of [4.5,5.5,6.5])d(K,u,3,.35,.8);d('#e8edf5',1.8,4,1.5,.8);d('#e8edf5',6.7,4,1.5,.8);d('#fff',4.75,4.4,.5,1.6);d('#ff6a5a',4.7,-.4,1,.5)}],
+ninja:[d=>{d(K,6,0,1,8);d('#c5cbd6',6.25,.25,.5,6);d('#c8323c',6,6,1,1.5)},d=>{d('#c8323c',3,1.5,4,.45);d('#c8323c',1.8,1.6,1.3,.4);d('#c8323c',1,2.1,1,.4);d('#c5cbd6',4.6,1.5,.8,.45);d('#4a4d58',3.5,4.3,.4,2)}],
+pirate:[cape('#3a1f1c','#5a2f28'),d=>{d(G,3.5,1.15,3,.3);d(G,4,4.4,.35,1.6);d(G,5.8,4.4,.35,1.6);d(G,2.8,2.8,.4,.6);d('#5a3a20',3.75,3.3,2.5,.7)}],
+wizard:[cape('#3a2568','#2a1a4e'),d=>{for(const [u,v] of [[3.4,4.6],[6,5.4],[3.8,7],[4.8,-.8]])d('#ffe27a',u,v,.4,.4);d('#8a5a30',9,1.5,.5,7);d('#7ef0f5',8.6,.5,1.3,1.2);d('#fff',8.9,.7,.4,.4)}],
+frost:[d=>{d(K,0,2.5,3,4);d('#8a5a30',.25,2.75,2.5,3.5);d(G,.25,3.6,2.5,.4)},d=>{d('#fff',3,8,1.25,.45);d('#fff',5.75,8,1.25,.45);d('#fff',1.8,5.5,1.3,.5);d('#fff',6.9,5.5,1.3,.5);d('#fff',5.9,.1,.9,.9);d('#e8b088',4.6,3,.8,.4)}],
+zarya:[cape('#b0521c','#8a3a10'),d=>{d(G,4.5,-.6,1,.9);d('#fff',3.5,.8,.5,1);d('#7ef0f5',4.5,4.5,1,.7);d(G,1.4,4,1.6,.3);d(G,7,4,1.6,.3)}]};
+const marine=d=>{for(const u of [.6,2.5,7.1,9])d(G,u,5.2,.35,.35);for(const u of [1.25,7.75]){d(G,u,4.1,1,.35);d(G,u+.3,3.8,.35,1)}d('#fff6',3,.3,1,.4);d(K,3.6,3.1,.3,.6);d(K,6.1,3.1,.3,.6);d(G,4.75,4.9,.5,1.2);d(G,4.4,5.25,1.2,.5);d('#c5cbd6',2.6,8.1,1.8,.45);d('#c5cbd6',5.85,8.1,1.8,.45);d('#8b8599',5.3,6.2,.5,.9);d('#ffd25a',10,6.4,.4,.4);d('#444a58',6.5,7.3,1,1)};
+for(const k of ['sm1','sm2','sm3','sm4'])ART[k]=[pack('#4a4f5e'),marine];
+for(const k in ART)if(SKINS[k]){const [back,front]=ART[k],base=SKINS[k][1];SKINS[k][1]=(p,up,st)=>{const d=(c,u,v,w,h)=>p(c,u,v+up,w,h);if(back)back(d);base(p,up,st);front(d)}}
+{const cache={},SKC='#f0c29a',INK_='#17131d',G='#f2c14e',
+build=(kind,o,s)=>{const g=Array(576).fill(0),
+e=(cx,cy,rx,ry,c,n=2.4,line=1)=>{const inside=(u,v)=>Math.abs((u+.5-cx)/rx)**n+Math.abs((v+.5-cy)/ry)**n<=1;
+for(let v=0;v<24;v++)for(let u=0;u<24;u++){if(inside(u,v))g[v*24+u]=c;else if(line&&(inside(u+1,v)||inside(u-1,v)||inside(u,v+1)||inside(u,v-1)))g[v*24+u]=INK_}},
+d=(u,v,w,h,c)=>{for(let y=v;y<v+h;y++)for(let z=u;z<u+w;z++)if(y>=0&&y<24&&z>=0&&z<24)g[y*24+z]=c},
+L=s==1?-1:0,R=s==3?-1:0,w=s==1?1:s==3?-1:0,mar=kind=='m',A=o.a,B=o.b;
+if(o.cape)e(12,17,7,6,o.cape,4);
+if(mar){e(6,8,2,3,'#4a4f5e');e(18,8,2,3,'#4a4f5e');d(5,6,2,1,'#ff9a3a');d(17,6,2,1,'#ff9a3a')}
+if(o.sack)e(5,13,4,4.5,'#8a5a30');
+for(const [cx,l] of [[9,L],[15,R]]){e(cx,19+l,2.2,2.8,o.legs||A,3);e(cx,21.8+l,mar?3:2.5,1.7,mar?A:'#3a2a22',3);if(mar){e(cx,19.6+l,1.6,1.4,B,2,0)}}
+e(12,15,4.8,4.2,A,3);
+if(o.robe)e(12,18,5.6,3.5,A,3);
+d(8,17,8,1,'#3a2a1a');d(11,17,2,1,G);
+if(mar){e(12,14.5,3,2.5,B,2,0);d(11,13,2,4,G);d(10,14,4,2,G);d(11,14,2,2,'#c8323c')}
+for(const [cx,q] of [[mar?4.5:6.5,w],[mar?19.5:17.5,-w]]){const gone=swinging&&cx>12;if(gone){if(mar){e(cx-.5,12,3.3,2.7,A,2.2);d(Math.floor(cx)-2,13,5,1,B)}else e(cx,13.8,2.3,2,A);continue}e(cx,mar?15.5:16.5+q,mar?2:1.9,3,o.arm||A,3);
+if(mar){d(Math.floor(cx)-1,17+q,3,1,B);e(cx,18.3+q,1.5,1.4,(o.skin||'#f0c29a'));e(cx+(cx<12?.5:-.5),12+q,3.3,2.7,A,2.2);d(Math.floor(cx)-2,13+q,5,1,B);d(Math.floor(cx),11+q,1,1,G)}
+else{e(cx,19+q,1.7,1.5,o.glove||(o.skin||'#f0c29a'));e(cx,13.8+q,2.3,2,A)}}
+if(mar)e(12,12,4.5,2,'#8b8599',3);
+e(12,7.8,5,4.8,(o.skin||'#f0c29a'),2.3);
+d(9,7,2,1,o.hair);d(13,7,2,1,o.hair);
+for(const u of [9,13]){d(u,8,2,2,'#fff');d(u+1,8,1,2,o.eye||'#2a3a6a')}
+d(11,11,2,1,'#a8604a');d(8,10,1,1,'#f09080');d(15,10,1,1,'#f09080');
+if(o.beard){e(12,o.long?13.4:12,o.long?4.8:3.8,o.long?2.9:2,o.beard,2.2);d(11,11,2,1,'#a8604a')}
+if(o.scar){d(14,6,1,2,'#c0605a');d(14,10,1,1,'#c0605a')}
+if(o.hair&&!o.bald){e(12,4.3,5.3,2.6,o.hair,2.2);d(7,5,2,4,o.hair);d(15,5,2,4,o.hair);d(10,6,3,1,o.hair);d(10,3,3,1,'#fff5')}
+if(o.hat)o.hat(e,d);
+if(o.helm){e(12,7.6,5.4,5,A,2.3);d(11,3,2,5,B);d(8,8,8,2,INK_);d(9,8,2,1,'#ff4a3a');d(13,8,2,1,'#ff4a3a');d(10,11,4,2,'#8b8599');d(11,11,1,2,INK_);d(13,11,1,2,INK_);d(8,4,2,1,'#fff6')}
+const rows=[...Array(24).keys()];if(mar)for(const r of [20,19,19,15])rows.splice(r,0,r);const out=[],top=rows.length-24;for(let y=0;y<rows.length;y++)for(let u=0,v=rows[y];u<24;){const c=g[v*24+u];let n=1;while(u+n<24&&g[v*24+u+n]===c)n++;if(c)out.push([c,-1+u/2,-2+(y-top)/2,n/2,.5]);u+=n}return out},
+vary=(kind,o,v)=>{if(!v)return o;const old=o.long,n={...o,skin:['','#e0a878','#a86f48','#f6d2b4'][v],hair:old?o.hair:['','#3a2a22','#17131d','#c8622a'][v],eye:['','#3f8a35','#3a2410','#4a6aa0'][v]};
+if(!old){n.beard=v==1?(o.beard?0:n.hair):v==2?o.beard&&n.hair:0;n.bald=v==2;n.scar=v==2}if(kind=='m'&&v==3)n.helm=1;return n},
+use=(k,kind,o)=>{if(SKINS[k])ARMS[k]={m:kind=='m',c:o.a,h:kind=='m'?null:o.glove,v:o,kind};if(SKINS[k])SKINS[k][1]=(p,up,s=0)=>{const v=faceVar,key=k+s+'_'+v+(swinging?'x':'');for(const [c,u,w,z,h] of cache[key]||(cache[key]=build(kind,vary(kind,o,v),s)))p(c,u,w+up,z,h)}};
+use('sm1','m',{a:'#dfe6ee',b:'#2f8f9c',hair:'#e8c35a'});
+use('sm2','m',{a:'#6d7380',b:'#e08a2a',hair:'#3a2a22',beard:'#3a2a22',scar:1});
+use('sm3','m',{a:'#5b3f7a',b:'#9fdc4a',hair:'#c8ccd4',eye:'#3f8a35',scar:1});
+use('sm4','m',{a:'#2c2e36',b:'#d8d2c0',hair:'#8a2f1f',beard:'#8a2f1f'});
+use('zarya','m',{a:'#eef0f4',b:'#e8782a',hair:'#b5561c',cape:'#b0521c'});
+use('astro','h',{a:'#e8ecf2',hair:'#5a3a20',glove:'#8b93a8',hat:(e,d)=>{d(6,12,12,1,'#8b93a8');d(5,3,1,8,'#bfe8ff');d(18,3,1,8,'#bfe8ff');d(7,1,10,1,'#bfe8ff');d(10,14,4,2,'#e0572f')}});
+use('knight','h',{a:'#aab2c2',legs:'#6b7484',hair:'#c99a3a',cape:'#8f1f2c',glove:'#6b7484',hat:(e,d)=>{d(11,13,2,4,'#c8323c');d(10,14,4,1,'#c8323c')}});
+use('ninja','h',{a:'#2b2d35',hair:'#17131d',glove:'#1d1f26',hat:(e,d)=>{d(7,5,10,1,'#c8323c');d(4,6,3,1,'#c8323c');d(3,7,2,1,'#c8323c');d(9,17,6,1,'#c8323c')}});
+use('pirate','h',{a:'#a8332f',legs:'#3a2a22',hair:'#2a1a12',beard:'#2a1a12',hat:(e,d)=>{e(12,3,8,1.6,INK_);e(12,1.8,4.5,2,INK_);d(11,1,2,2,'#f1e9d6');d(13,8,2,2,INK_);d(7,7,10,1,INK_)}});
+use('wizard','h',{a:'#5a3f9a',robe:1,hair:'#d8d8e0',beard:'#e8e8ee',long:1,cape:'#3a2568',hat:(e,d)=>{e(12,4,7.5,1.3,'#5a3f9a');e(12,2.5,4,1.8,'#5a3f9a');e(12.5,1,2,1.4,'#5a3f9a');d(11,2,2,2,'#ffe27a')}});
+use('frost','h',{a:'#c8323c',robe:1,hair:'#f4f4f8',beard:'#f4f4f8',long:1,sack:1,glove:'#2f6f3a',hat:(e,d)=>{e(12,2.8,4.6,2.6,'#c8323c',2);e(12,4.6,5.8,1.2,'#fff');e(17,2,1.7,1.7,'#fff')}});}
+if(open_)main()}
+const shots=[],rides=[],corpses=[];
+function die(m){drop(m);m.foe=m.board=null;m.dead=m.in=1;if(sel){sel=sel.filter(q=>q!=m);if(!sel.length)sel=null}const [px,py]=at_(m);corpses.push({x:px,y:py,born:clock});msg(men.every(q=>q.dead)?'Все поселенцы погибли. Начните новый слот.':WHO[men.indexOf(m)]+' погиб.');panel()}
+let raids=0,rsel=null;
+const at_=u=>{const f=u.k<1&&u.f!=null?u.f:u.i,k=u.k??1;return[(f%W+(u.i%W-f%W)*k+.5)*S,((f/W|0)+((u.i/W|0)-(f/W|0))*k+.5)*S]};
+const spark=(px,py,col)=>bits.push({x:px,y:py,vx:Math.random()*.1-.05,vy:-.1,life:300,col});
+function hurtFoe(e,d){e.hp-=d;spark(...at_(e),'#c33')}
+function hurtCar(r,d){const V=VEH[r.t];r.hp-=d*(1-V.armor);spark(r.x,r.y,'#ffb347');if(r.hp<=0){boom(r.x,r.y);for(const n of r.crew){const m=men[n];m.in=0;m.i=at(r.x/S|0,r.y/S|0);if(!walk(m.i))m.i=[...nb(m.i)].find(walk)??m.i;m.hp=Math.max(10,(m.hp??100)-30)}r.crew=[];corpses.push({x:r.x,y:r.y,born:clock,car:r.t,dir:r.dir});rides.splice(rides.indexOf(r),1);if(rsel==r)rsel=null;msg('Машина уничтожена!')}}
+function boom(px,py){for(let n=0;n<18;n++)bits.push({x:px,y:py,vx:Math.random()*.3-.15,vy:-Math.random()*.25,life:550,col:['#ffe27a','#f6a23c','#e0572f','#555'][n%4]})}
+function hurtMan(m,d){if(m.veh)return hurtCar(m.veh,d);if(m.ko)return;m.hp=(m.hp??100)-d*(1-prot(m.wear)/100)*(m.trait=='Бессмертный'?0:m.trait=='Крепкий'?.5:1);spark(...at_(m),'#c33');
+if(m.hp<=0){if(inv.bandage){inv.bandage--;m.hp=50}else die(m)}}
+function fire(a,b,dmg,enemy,arrow){const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,v=arrow?.45:1,q=Math.atan2(dy,dx)+(Math.random()-.5)*.06;shots.push({x:a[0],y:a[1],vx:Math.cos(q)*v,vy:Math.sin(q)*v,gone:0,aim:l,dmg,enemy,arrow})}
+function flyShots(dt){for(let n=shots.length-1;n>=0;n--){const p=shots[n],steps=Math.ceil(Math.hypot(p.vx,p.vy)*dt/10);let dead=false;
+for(let q=0;q<steps&&!dead;q++){const sx=p.vx*dt/steps,sy=p.vy*dt/steps;p.x+=sx;p.y+=sy;p.gone+=Math.hypot(sx,sy);
+const i=at(p.x/S|0,p.y/S|0),t=map[i]?.t;if(!t||p.gone>30*S||/^w_/.test(t)){dead=true;break}
+if(p.enemy){const r=rides.find(r=>r.crew.length&&Math.hypot(r.x-p.x,r.y-p.y)<30);if(r){hurtCar(r,p.dmg);dead=true;break}}
+for(const u of p.enemy?men:foes){if(p.enemy&&(u.ko||u.in))continue;const [ux,uy]=at_(u);if(Math.hypot(ux-p.x,uy-p.y)<17){if(p.blast){boom(ux,uy);for(const f of foes)if(f!=u){const [a,b]=at_(f);if(Math.hypot(a-ux,b-uy)<S*1.8)hurtFoe(f,p.dmg*.6)}}p.enemy?hurtMan(u,p.dmg):hurtFoe(u,p.dmg);dead=true;break}}}
+if(dead)shots.splice(n,1)}}
+const fort=i=>/^([wd]_|sandbag)/.test(map[i]?.t||'');
+function path_(from,to,brk){const prev=new Map([[from,null]]),q=[from];for(let h=0;h<q.length&&h<15000;h++){const i=q[h];if(nb(to).includes(i)||i==to){const p=[];for(let k=i;k!=from;k=prev.get(k))p.unshift(k);return p}
+for(const j of nb(i))if(!prev.has(j)&&(brk?walk(j)||fort(j):walk(j))){prev.set(j,i);q.push(j)}}return null}
+const TIER=[['club','spear','bow'],['mace','sword','crossbow'],['sabre','pike','musket'],['katana','revolver','carbine'],['greatsword','rifle','plasma']];
+scouts=function(){const camp=map.findIndex(c=>c.t=='fire');if(camp<0)return;
+let spots=[];for(let n=0;n<4000&&spots.length<20;n++){const a=Math.random()*6.283,r=46+Math.random()*8,u=Math.round(camp%W+Math.cos(a)*r),v=Math.round((camp/W|0)+Math.sin(a)*r);if(u<0||v<0||u>=W||v>=W)continue;const i=at(u,v);if(walk(i))spots.push(i)}
+if(!spots.length)return;const lv_=Math.min(4,raids),[tribe,col]=TRIBES[Math.random()*TRIBES.length|0],home=spots[Math.random()*spots.length|0],num=2+(lv_>>1);
+for(let n=0;n<num;n++){const hp=40+lv_*12;foes.push({i:home,f:home,k:1,path:[],home,col,w:TIER[lv_][Math.random()*3|0],hp,max:hp,skin:SKIN[Math.random()*4|0],hair:HR[Math.random()*HR.length|0],girl:Math.random()<.4,beard:Math.random()<.5,back:false,wait:0})}
+raids++;msg('Набег '+raids+': племя «'+tribe+'», '+num+' чел. Оружие уровня '+(lv_+1)+'.')};
+const brain=step;step=function(dt){brain(dt);crewStep();const live=men.filter(m=>!m.in&&!m.ko&&!(m.adult>clock));flyShots(dt);
+for(const e of foes){e.cd=(e.cd||0)-dt;e.think=(e.think||0)-dt;const reach=RANGE[e.w]?Math.min(6,RANGE[e.w]):1,dmg=(DMG[e.w]||20)*.45;
+if(e.think<=0||!e.tgt||(e.tgt.veh?!rides.includes(e.tgt.veh)||!e.tgt.veh.crew.length:!live.includes(e.tgt))){e.think=1500+Math.random()*500;const cars=rides.filter(r=>r.crew.length).map(r=>({i:at(r.x/S|0,r.y/S|0),k:1,veh:r,air:VEH[r.t].air}));e.tgt=live.concat(cars.filter(c=>!c.air||RANGE[e.w])).sort((p,q)=>dist2(e.i,p.i)-dist2(e.i,q.i))[0];e.way=null}
+if(!e.tgt){e.path=[];continue}
+if(dist2(e.i,e.tgt.i)<=reach){e.path=[];if(e.cd<=0&&e.k==1){e.cd=RANGE[e.w]?1800:1100;if(RANGE[e.w])fire(at_(e),at_(e.tgt),dmg,true,/bow/.test(e.w));else hurtMan(e.tgt,dmg)}continue}
+if(e.k<1||e.path.length)continue;
+if(!e.way||!e.way.length)e.way=path_(e.i,e.tgt.i,false)||path_(e.i,e.tgt.i,true);
+if(!e.way||!e.way.length)continue;const n=e.way[0];
+if(fort(n)&&!walk(n)){if(e.cd<=0){e.cd=900;const c=map[n];c.hp=(c.hp??(/iron|marble|stone/.test(c.t)?150:70))-dmg;spark((n%W+.5)*S,((n/W|0)+.5)*S,'#b98a55');if(c.hp<=0){map[n]={t:'grass'};msg('Враги пробили укрепление!')}}}
+else if(walk(n))e.path=e.way.splice(0,1);else e.way=null}
+for(const m of live){if(m.foe||m.path.length&&!m.job)continue;const range=RANGE[m.weapon]&&(/bow/.test(m.weapon)||inv.ammo>0)?RANGE[m.weapon]:3,e=foes.filter(e=>dist2(m.i,e.i)<=range).sort((p,q)=>dist2(m.i,p.i)-dist2(m.i,q.i))[0];
+if(e){if(m.job){tasks.push(m.job);m.job=null}m.path=[];m.foe=e}}
+for(const r of rides){const V=VEH[r.t];r.cd-=dt;r.flash-=dt;const drv=men[r.crew[0]],gun=men[r.crew[1]];if(!drv||r.crew.length<1)continue;
+if(V.air){if(r.to){const dx=r.to[0]-r.x,dy=r.to[1]-r.y,l=Math.hypot(dx,dy),d=V.sp*dt;if(l<=d){[r.x,r.y]=r.to;r.to=null}else{r.x+=dx/l*d;r.y+=dy/l*d;r.dir=dx<0?-1:1}}}
+else if(r.path.length){const n=r.path[0],tx=(n%W+.5)*S,ty=((n/W|0)+.5)*S,dx=tx-r.x,dy=ty-r.y,l=Math.hypot(dx,dy),d=V.sp*dt;if(!walk(n))r.path=[];else if(l<=d){r.x=tx;r.y=ty;r.i=n;r.path.shift()}else{r.x+=dx/l*d;r.y+=dy/l*d;if(dx)r.dir=dx<0?-1:1}}
+if(V.dmg&&gun&&r.cd<=0){const e=foes.find(e=>{const [a,b]=at_(e);return Math.hypot(a-r.x,b-r.y)<=V.range*S});if(e){r.cd=V.cd*(1.3-gun.iq*.05);r.flash=120;const [a,b]=at_(e);r.aim=Math.atan2(b-r.y,a-r.x);r.dir=a<r.x?-1:1;if(V.air){spark(a,b,'#ffe27a');hurtFoe(e,V.dmg);shots.push({x:r.x,y:r.y-20,vx:(a-r.x)/200,vy:(b-r.y+20)/200,gone:30*S-200,dmg:0,enemy:false})}else{fire([r.x,r.y],[a,b],V.dmg,false,false);if(V.blast)shots[shots.length-1].blast=1}}}}};
+const VEH={moto:{n:'Мотоцикл',c:{steel:2,part:2},need:'mech',sp:.3,col:'#b5563f'},
+jeep:{n:'Джип с пулемётом',c:{steel:4,part:4},need:'mech',sp:.22,range:5,dmg:10,cd:350,col:'#6f8a45'},
+apc:{n:'БТР',c:{plate:4,engine:1,part:4},need:'fmil',sp:.14,range:7,dmg:22,cd:500,col:'#56703a'},
+heli:{n:'Вертолёт',c:{steel:12,engine:2,chip:2},need:'fmil',sp:.28,air:1,range:7,dmg:14,cd:300,col:'#4f7a8a'},
+gunship:{n:'Боевой вертолёт',c:{plate:8,engine:3,chip:4,cannon:1},need:'fmil',sp:.22,air:1,range:10,dmg:60,cd:900,col:'#4a5238'},
+tank_l:{need:'ftank',sp:.11,range:8,dmg:45,cd:1600},tank_m:{need:'ftank',sp:.09,range:9,dmg:70,cd:1800},tank_h:{need:'ftank',sp:.07,range:10,dmg:110,cd:2200}};
+function vart(k,d){const V=VEH[k],K='#17131d',A=V.col||TANK[k][2];
+if(V.air){d(K,0,3.5,8,4);d(A,.5,4,7,3);d(A,7,4.5,4,1);d(A,10,3,1,3);d('#9fe0ff',1,4.5,2.5,1.5);d(K,2,7.5,6,.5);d(K,3,7,.5,.5);d(K,7,7,.5,.5);const q=(clock/60|0)%2;d('#c5cbd6',q?-1:2,2,q?11:5,.6);d(K,4,2.5,.8,1.2);if(k=='gunship')d(K,1,6.8,4,.7)}
+else if(k=='moto'){for(const u of [1,6.5]){d(K,u,6,2.5,3);d('#888',u+.8,7,1,1)}d(A,2.5,5,5,2);d(K,7,3,.6,3);d(K,6,3,2,.6)}
+else{d(K,0,6,10,3.5);d(A,.5,3.5,9,3.5);for(const u of [.8,4,7.2]){d(K,u,7.5,2,2.2);d('#888',u+.7,8.3,.6,.6)}if(k=='jeep'){d('#9fe0ff',6,2,2,1.5);d(K,2,1.5,.6,2);d(K,2,1.5,3,.6)}else{d(A,2.5,1.5,4.5,2);d(K,7,2,4,.7)}}}
+for(const k in VEH){const V=VEH[k];if(V.n)BUILD[k]=[V.n,V.c];const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d');vart(k,(c,u,v,w,h)=>{g.fillStyle=c;g.fillRect(6+u*3.6,6+v*3.6,w*3.6,h*3.6)});URL_[k]=e.toDataURL?.()}
+function addRide(t,i){rides.push({t,i,crew:[],hp:VEH[t].hp,flash:0,aim:0,x:(i%W+.5)*S,y:((i/W|0)+.5)*S,path:[],to:null,cd:0,dir:1})}
+const EXTRA_={moto:{seats:1,hp:80,armor:0},jeep:{seats:2,hp:150,armor:.1},apc:{seats:2,hp:350,armor:.5},heli:{seats:1,hp:180,armor:.1},gunship:{seats:2,hp:320,armor:.35,blast:1},tank_l:{seats:2,hp:450,armor:.6,blast:1},tank_m:{seats:2,hp:650,armor:.7,blast:1},tank_h:{seats:2,hp:950,armor:.8,blast:1}};
+for(const k in EXTRA_)Object.assign(VEH[k],EXTRA_[k]);
+const vname=k=>VEH[k].n||BUILD[k][0],ROLE=['водитель','наводчик'];
+function board(r){const free=VEH[r.t].seats-r.crew.length-men.filter(m=>m.board==r).length;if(free<=0)return msg('Мест нет.');
+const pool=(sel||men).filter(m=>!m.in&&!m.ko&&!m.board&&!(m.adult>clock)).sort((a,b)=>dist2(a.i,at(r.x/S|0,r.y/S|0))-dist2(b.i,at(r.x/S|0,r.y/S|0))).slice(0,free);
+for(const m of pool){drop(m);m.foe=null;m.board=r;const p=path_(m.i,at(r.x/S|0,r.y/S|0),false);if(p)m.path=p;else{m.board=null;msg('До машины не дойти.')}}if(pool.length)msg('Идут в машину: '+pool.map(m=>WHO[men.indexOf(m)]).join(', '));else msg('Некого посадить.');panel()}
+function crewStep(){for(const m of men){const r=m.board;if(!r)continue;if(!rides.includes(r)||m.ko){m.board=null;continue}
+const t=at(r.x/S|0,r.y/S|0);if(dist2(m.i,t)<=1){m.board=null;m.path=[];m.job=null;m.in=1;r.crew.push(men.indexOf(m));msg(WHO[men.indexOf(m)]+': '+ROLE[r.crew.length-1]+', '+vname(r.t));panel()}else if(!m.path.length)m.board=null}
+for(const r of rides)for(const n of r.crew){const m=men[n];m.i=at(r.x/S|0,r.y/S|0);m.f=null;m.k=1;m.path=[]}}
+function unboard(r){const i=at(r.x/S|0,r.y/S|0),spot=walk(i)?i:nb(i).find(walk);if(spot===undefined)return msg('Здесь не высадиться. Отведите машину на свободное место.');for(const n of r.crew){const m=men[n];m.in=0;m.i=spot}r.crew=[];r.path=[];r.to=null;msg('Экипаж вышел.');panel()}
+const gray=c=>{const h=c.slice(1),f=h.length<6,v=[0,1,2].map(n=>parseInt(f?h[n]+h[n]:h.slice(n*2,n*2+2),16)),g=Math.round((v[0]*.3+v[1]*.59+v[2]*.11)*.8);return 'rgb('+g+','+g+','+g+')'};
+function paintCar(q,a,b,z,dir){const put=(c,u,v,w,h,e)=>{x.fillStyle=c;x.fillRect(a+(dir<0?5-u-w:u-5)*z-e,b+(v-6)*z-e,w*z+e*2,h*z+e*2)};
+for(const [,u,v,w,h] of q)put('#17131d',u,v,w,h,2);for(const [c,u,v,w,h] of q){put(c,u,v,w,h,0);if(w>=1&&h>=1){put('#ffffff38',u,v,w,.18,0);put('#00000045',u,v+h-.3,w,.3,0)}}}
+function drawDead(){for(let n=corpses.length-1;n>=0;n--){const o=corpses[n],age=clock-o.born;if(age>5000){corpses.splice(n,1);continue}
+const a=o.x-cam.x,b=o.y-cam.y,fall=Math.min(1,age/400);x.save();x.globalAlpha=Math.min(1,(5000-age)/1000);
+if(o.car){const q=[];vart(o.car,(c,...v)=>q.push([gray(c.length==5?c.slice(0,4):c),...v]));x.translate(a,b);x.rotate((o.dir||1)*.18*fall);paintCar(q,0,4,o.car=='moto'?6.5:9,o.dir||1);x.fillStyle='#5558';for(let k=0;k<3;k++){x.beginPath();x.arc(k*9-9,-30-((age/30+k*14)%36),7+k*2,0,7);x.fill()}}
+else{x.translate(a,b+12);x.rotate(-1.5708*fall);const d=(c,u,v,w,h)=>{x.fillStyle=c;x.fillRect((u-5)*4,(v-9.5)*4,w*4,h*4)};
+d('#17131d',2.5,.5,5,9);d('#555',3,7,1.4,2.5);d('#555',5.6,7,1.4,2.5);d('#8a8a8a',3,4,4,3);d('#999',2.2,4.2,.8,2.5);d('#999',7,4.2,.8,2.5);d('#bbb',3,1.2,4,2.8);d('#666',2.8,.7,4.4,1);d('#333',3.8,2.2,.8,.4);d('#333',5.6,2.2,.8,.4);d('#555',4.4,3.3,1.3,.3)}
+x.restore()}}
+const vdraw=draw;draw=function(){vdraw();drawDead();
+for(const r of rides){const V=VEH[r.t],a=r.x-cam.x,b=r.y-cam.y,up=V.air?40:0,z=r.t=='moto'?6.5:9,q=[];
+if(V.air){x.fillStyle='#0004';x.beginPath();x.ellipse(a,b+22,42,10,0,0,7);x.fill()}if(r==rsel){x.strokeStyle='#ffd36b';x.lineWidth=3;x.strokeRect(a-56,b-up-56,112,86)}
+vart(r.t,(...v)=>q.push(v));paintCar(q,a,b-up,z,r.dir);if(TANK[r.t]){x.save();x.translate(a,b-22);x.rotate(r.aim);x.fillStyle='#17131d';x.fillRect(0,-7,58,14);x.fillStyle=TANK[r.t][2];x.fillRect(0,-4,55,8);x.fillStyle='#fff4';x.fillRect(0,-4,55,2);x.fillStyle='#17131d';x.beginPath();x.arc(0,0,17,0,7);x.fill();x.fillStyle=TANK[r.t][2];x.beginPath();x.arc(0,0,14,0,7);x.fill();x.fillStyle='#fff3';x.fillRect(-7,-9,10,4);x.restore()}
+if(r.flash>0&&!V.air){x.fillStyle='#ffd25a';x.beginPath();x.arc(a+Math.cos(r.aim)*62,b-22+Math.sin(r.aim)*62,11,0,7);x.fill()}
+x.fillStyle='#000a';x.fillRect(a-24,b-up-66,48,6);x.fillStyle='#6f4';x.fillRect(a-23,b-up-65,46*Math.max(0,r.hp)/V.hp,3);
+for(let n=0;n<V.seats;n++){x.fillStyle=n<r.crew.length?'#ffd25a':'#0008';x.fillRect(a-10+n*13,b-up-76,8,8)}}
+for(const p of shots){const q=Math.min(1,p.gone/(p.aim||1)),h=p.arrow?Math.sin(q*Math.PI)*14:0,a=p.x-cam.x,b=p.y-cam.y-h,l=p.arrow?14:8,m=Math.hypot(p.vx,p.vy)||1;
+x.strokeStyle=p.arrow?'#c99358':'#ffe27a';x.lineWidth=p.arrow?2:3;x.beginPath();x.moveTo(a,b);x.lineTo(a-p.vx/m*l,b-p.vy/m*l);x.stroke();if(p.arrow){x.fillStyle='#eef';x.fillRect(a-2,b-2,4,4)}}};
+const vtap=tap;tap=function(i){if(mode=='mine'){const px=(i%W+.5)*S,py=((i/W|0)+.5)*S,hit=rides.find(r=>Math.hypot(r.x-px,r.y-py)<=S*1.4);
+if(hit&&!men.some(m=>m.i==i)){rsel=rsel==hit?null:hit;if(rsel&&sel&&rsel.crew.length<VEH[rsel.t].seats)board(rsel);else msg(rsel?(rsel.crew.length?'Техника выбрана. Нажми, куда ехать.':'Нужен экипаж: раздел «Отряд».'):'Выбор снят.');return panel()}
+if(rsel){const V=VEH[rsel.t];if(!rsel.crew.length)return msg('Нет водителя. Посадите экипаж в разделе «Отряд».');if(V.air)rsel.to=[px,py];else{const p=route(rsel.i,i,true);if(!p)return msg('Туда не проехать.');rsel.path=p}return}}vtap(i)};
+const vpanel=panel;panel=function(){vpanel();if(tab!='Отряд')return;
+for(const r of rides){const V=VEH[r.t],names=ROLE.slice(0,V.seats).map((q,n)=>q+': '+(r.crew[n]!==undefined?WHO[r.crew[n]]:'нет')).join(', ');
+btn('p',vname(r.t)+' ('+Math.ceil(r.hp)+'/'+V.hp+') · '+names,r==rsel,()=>{rsel=r;look(at(r.x/S|0,r.y/S|0));panel()},r.t);
+if(r.crew.length<V.seats)btn('p','⬆ Посадить экипаж',false,()=>{rsel=r;board(r)});if(r.crew.length)btn('p','⬇ Высадить',false,()=>unboard(r))}const who=(sel||men).filter(m=>RANGE[m.weapon]),held=who.length&&who.every(m=>m.hold);
+btn('p',held?'Отпустить с позиции':'🎯 Держать позицию',held,()=>{if(!who.length)return msg('Нужен кто-то с дальнобойным оружием.');for(const m of who){drop(m);m.path=[];m.hold=!held}msg(held?'Снова свободны.':'Держат позицию: '+who.length);panel()})};
+const vsave=save;save=function(){vsave();if(slot&&!test)store('lg2x_'+slot,{raids,rides:rides.map(r=>({...r,path:[],to:null}))})};
+const vload=load;load=function(d){vload(d);const q=store('lg2x_'+slot);raids=q?.raids||0;rides.splice(0,rides.length,...(q?.rides||[]).map(r=>({crew:[],hp:VEH[r.t].hp,flash:0,aim:0,...r})));for(const m of men){m.board=null;m.in=m.dead||rides.some(r=>r.crew.includes(men.indexOf(m)))?1:0}corpses.length=0;rsel=null;shots.length=0};
+panel();draw();let last=performance.now();
+function speeds(){$('v').textContent='';btn('v','➕',false,()=>zoom(1.25));btn('v','➖',false,()=>zoom(.8));const e=Object.keys(link)[0];if(e)btn('v',lv?'⬆ Наверх':'⬇ Под землю',false,()=>look(lv?+e:+e+D*W));if(mode!='mine')btn('v','✔ Готово',true,()=>{mode='mine';msg('Стройка завершена.');speeds()});for(const [n,v] of [['⏸',0],['🐢',.3],['▶',1]])btn('v',n,speed==v,()=>{speed=v;speeds()})}
+speeds();main();(function loop(t){const d=Math.min(50,Math.max(0,t-last))*speed;if(d){clock+=d;step(d)}last=t;draw();requestAnimationFrame(loop)})(last);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
